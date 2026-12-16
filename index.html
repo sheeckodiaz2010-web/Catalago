@@ -26,6 +26,29 @@ button{font:inherit;cursor:pointer;border:none;background:none}
 input,select{font-size:16px}
 img{display:block;max-width:100%}
 
+/* ---------- Burbuja y hoja de promociones ---------- */
+.badge-promo{position:absolute;top:40px;left:8px;background:#e11d48;color:#fff;font-size:11px;font-weight:900;padding:4px 10px;border-radius:999px;letter-spacing:.3px;box-shadow:0 3px 8px rgba(225,29,72,.45);z-index:2}
+.badge-promo-b{position:absolute;bottom:8px;left:8px;background:#e11d48;color:#fff;font-size:11px;font-weight:900;padding:4px 10px;border-radius:999px;box-shadow:0 3px 8px rgba(225,29,72,.45);z-index:2}
+#promoBubble{position:fixed;right:16px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:86;background:#e11d48;color:#fff;font-size:15px;font-weight:900;padding:14px 20px;border-radius:999px;box-shadow:0 8px 20px rgba(225,29,72,.5);display:none;align-items:center;gap:8px;transition:transform .15s}
+#promoBubble:active{transform:scale(.96)}
+#promoBubbleCount{background:#fff;color:#e11d48;border-radius:999px;min-width:23px;height:23px;display:flex;align-items:center;justify-content:center;font-size:13px;padding:0 6px}
+#promoOverlay{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:114;opacity:0;pointer-events:none;transition:opacity .25s}
+#promoOverlay.show{opacity:1;pointer-events:auto}
+#promoSheet{position:fixed;left:0;right:0;bottom:0;z-index:115;background:#fff;width:min(560px,100%);margin:0 auto;max-height:88dvh;overflow-y:auto;border-radius:22px 22px 0 0;padding:12px 18px calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 34px rgba(0,0,0,.28);transform:translateY(105%);transition:transform .3s ease}
+#promoSheet.show{transform:none}
+@media(min-width:640px){#promoSheet{bottom:24px;border-radius:22px}}
+.promo-grab{width:44px;height:5px;border-radius:99px;background:#e2e8f0;margin:2px auto 12px}
+.promo-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.promo-sheet-head h3{font-size:19px;font-weight:900}
+.promo-item{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid #f1f5f9;align-items:flex-start}
+.promo-item:last-child{border-bottom:none}
+.promo-thumb{width:58px;height:58px;border-radius:14px;object-fit:cover;flex:none;background:#f1f5f9}
+.promo-thumb-ph{width:58px;height:58px;border-radius:14px;flex:none;background:#fff1f2;display:flex;align-items:center;justify-content:center;font-size:27px}
+.promo-name{font-size:15.5px;font-weight:800;line-height:1.25;text-transform:capitalize}
+.promo-line{font-size:14px;color:#334155;margin-top:3px;line-height:1.4}
+.promo-line b{color:#e11d48}
+.promo-vig{font-size:12px;color:#94a3b8;font-weight:600;margin-top:3px}
+
 /* ---------- Promo bar ---------- */
 .promo{background:var(--accent);color:#fff;text-align:center;font-size:13px;font-weight:600;padding:7px 12px;letter-spacing:.2px}
 
@@ -582,6 +605,14 @@ body{overflow-x:hidden}
   </div>
 </div>
 
+<button id="promoBubble" data-promo-open aria-label="Ver promociones">🏷️ Promociones <span id="promoBubbleCount">0</span></button>
+<div id="promoOverlay"></div>
+<div id="promoSheet" role="dialog" aria-label="Promociones activas">
+  <div class="promo-grab"></div>
+  <div class="promo-sheet-head"><h3>🏷️ Promociones activas</h3><button class="x-btn" id="promoSheetClose" aria-label="Cerrar">✕</button></div>
+  <div id="promoSheetList"></div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -645,6 +676,87 @@ function toast(msg){
   clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show'), 1900);
 }
 
+/* ---------- Promociones (publicadas desde el POS) ---------- */
+let PROMOS_CAT = [];
+function promosActivasCat(){
+  const d = new Date();
+  const hoy = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  return PROMOS_CAT.filter(p => p && Array.isArray(p.tiers) && p.tiers.length
+    && (!p.from || hoy >= p.from) && (!p.to || hoy <= p.to));
+}
+function promoDeProducto(p){
+  const code = String(p.code || '').trim().toUpperCase();
+  if (!code) return null;
+  return promosActivasCat().find(pr => (pr.productos || []).some(x => String(x.sku || '').trim().toUpperCase() === code)) || null;
+}
+function etiquetaPromo(pr){
+  const t = [...(pr.tiers || [])].sort((a,b) => a.q - b.q)[0];
+  if (!t) return 'PROMO';
+  const precio = Number(t.p);
+  return t.q + ' x $' + (Number.isInteger(precio) ? precio : precio.toFixed(2));
+}
+function vigenciaPromo(pr){
+  const f = s => { const a = String(s).split('-'); return a.length === 3 ? a[2] + '/' + a[1] : s; };
+  if (pr.from && pr.to) return 'Del ' + f(pr.from) + ' al ' + f(pr.to);
+  if (pr.to) return 'Vigente hasta el ' + f(pr.to);
+  if (pr.from) return 'Desde el ' + f(pr.from);
+  return 'Sin fecha límite';
+}
+function detallePromoHTML(pr){
+  const prods = pr.productos || [];
+  const titulo = pr.name || prods.map(x => x.nombre).filter(Boolean).join(' + ') || 'Promoción';
+  const precios = prods.map(x => Number(x.precio) || 0).filter(n => n > 0);
+  const enCatalogo = prods.map(x => PRODUCTS.find(p => String(p.code || '').trim().toUpperCase() === String(x.sku || '').trim().toUpperCase())).find(p => p && p.image);
+  const thumb = enCatalogo
+    ? '<img class="promo-thumb" src="' + enCatalogo.image + '" alt="' + esc(titulo) + '" loading="lazy"/>'
+    : '<div class="promo-thumb-ph">🏷️</div>';
+  const lineas = [...(pr.tiers || [])].sort((a,b) => a.q - b.q).map(t => {
+    let extra = '';
+    if (precios.length === 1) {
+      const normal = precios[0] * t.q, ahorra = normal - Number(t.p);
+      extra = ' · precio normal ' + fmt(precios[0]) + ' c/u' + (ahorra > 0 ? ', ahorras <b>' + fmt(ahorra) + '</b>' : '');
+    } else if (precios.length > 1) {
+      const min = Math.min(...precios), max = Math.max(...precios);
+      const ahorraHasta = max * t.q - Number(t.p);
+      extra = ' · precio normal de ' + fmt(min) + ' a ' + fmt(max) + ' c/u' + (ahorraHasta > 0 ? ', ahorras hasta <b>' + fmt(ahorraHasta) + '</b>' : '');
+    }
+    const combinados = (pr.mix && prods.length > 1) ? ' (combinados como quieras)' : '';
+    return '<div class="promo-line">Llévate <b>' + t.q + ' por ' + fmt(t.p) + '</b>' + combinados + extra + '</div>';
+  }).join('');
+  const incluidos = prods.length > 1
+    ? '<div class="promo-line">Incluye: ' + prods.map(x => esc(x.nombre)).join(', ') + '</div>' : '';
+  return '<div class="promo-item">' + thumb + '<div style="min-width:0">'
+    + '<div class="promo-name">' + esc(titulo) + '</div>' + incluidos + lineas
+    + '<div class="promo-vig">' + esc(vigenciaPromo(pr)) + '</div></div></div>';
+}
+function renderPromosCat(){
+  const activas = promosActivasCat();
+  const bub = $('#promoBubble');
+  if (!bub) return;
+  bub.style.display = activas.length ? 'flex' : 'none';
+  $('#promoBubbleCount').textContent = activas.length;
+  $('#promoSheetList').innerHTML = activas.map(detallePromoHTML).join('');
+  if (!activas.length) cerrarPromosCat();
+}
+function abrirPromosCat(){ $('#promoSheet').classList.add('show'); $('#promoOverlay').classList.add('show'); }
+function cerrarPromosCat(){
+  const sh = $('#promoSheet'), ov = $('#promoOverlay');
+  if (sh) sh.classList.remove('show');
+  if (ov) ov.classList.remove('show');
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-promo-open]')) { e.stopPropagation(); abrirPromosCat(); return; }
+  if (e.target.id === 'promoOverlay' || e.target.closest('#promoSheetClose')) cerrarPromosCat();
+});
+window.__refreshPromosFromFirebase = function(data){
+  try {
+    const arr = (data && data.promosJson) ? JSON.parse(data.promosJson) : [];
+    PROMOS_CAT = Array.isArray(arr) ? arr : [];
+  } catch(e) { PROMOS_CAT = []; }
+  renderPromosCat();
+  if (typeof renderGrid === 'function') renderGrid();
+};
+
 /* ---------- Chips ---------- */
 function buildChips(){
   const cats = {};
@@ -681,7 +793,8 @@ function renderBest(){
   const top = PRODUCTS.filter(p => !p.outOfStock && (p.sold||0) > 0).sort((a,b)=> b.sold-a.sold).slice(0,10);
   $('#bestRow').innerHTML = top.map((p,i) => {
     const img = imgDe(p) ? '<img src="' + imgDe(p) + '" alt="' + esc(p.name) + '" loading="lazy"/>' : '<div class="ph">' + esc((p.name||'?').trim().charAt(0).toUpperCase()) + '</div>';
-    return '<div class="b-card" data-detail="' + p.id + '"><div class="b-img">' + img + '<span class="rank">' + (i+1) + '</span></div>'
+    const prB = promoDeProducto(p);
+    return '<div class="b-card" data-detail="' + p.id + '"><div class="b-img">' + img + '<span class="rank">' + (i+1) + '</span>' + (prB ? '<span class="badge-promo-b" data-promo-open>' + esc(etiquetaPromo(prB)) + '</span>' : '') + '</div>'
       + '<div class="b-body"><div class="b-name">' + esc(p.name) + '</div>'
       + '<div class="b-price">' + fmt(p.price) + '</div>'
       + '<button class="b-add" data-add="' + p.id + '">Agregar</button></div></div>';
@@ -708,9 +821,11 @@ function cardHTML(p, i){
       ? '<div class="stepper"><button data-dec="' + p.id + '" aria-label="Quitar uno">−</button><b>' + qty + '</b><button data-inc="' + p.id + '" aria-label="Agregar uno">+</button></div>'
       : '<button class="add-btn" data-add="' + p.id + '">Agregar al carrito</button>');
   const topRank = (p.sold||0) >= 50 && !p.outOfStock ? '<span class="badge-top">★ Más vendido</span>' : '';
+  const prPromo = !p.outOfStock ? promoDeProducto(p) : null;
+  const promoBadge = prPromo ? '<span class="badge-promo" data-promo-open>' + esc(etiquetaPromo(prPromo)) + '</span>' : '';
   return '<article class="card' + (p.outOfStock?' out':'') + '" style="animation-delay:' + Math.min(i*35, 400) + 'ms">'
     + '<div class="img-wrap" data-detail="' + p.id + '">' + img
-    + '<span class="tag-cat">' + esc(p.category) + '</span>'
+    + '<span class="tag-cat">' + esc(p.category) + '</span>' + promoBadge
     + (p.outOfStock ? '<span class="badge-out">Agotado</span>' : topRank)
     + '<button class="fav-btn' + (favs.has(p.id)?' on':'') + '" data-fav="' + p.id + '" aria-label="Favorito"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg></button>'
     + '</div>'
@@ -1331,7 +1446,7 @@ if ('serviceWorker' in navigator) {
 </script>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 const firebaseConfig = {
   apiKey: 'AIzaSyBW2CuE6HcgqMoIccoUo8UBrYfPkW4scD8',
@@ -1353,9 +1468,9 @@ const auth = getAuth(app);
 const catalogCollection = collection(db, 'productos');
 const MAX_IMAGE_CHARS = 500000;
 function safePublicProduct(p) {
-  return { id: String(p.id ?? ''), name: String(p.name ?? ''), code: String(p.code ?? ''), price: p.price ?? 0, pieces: String(p.pieces ?? ''), category: String(p.category || 'General'), image: String(p.image || ''), outOfStock: !!p.outOfStock };
+  return { id: String(p.id ?? ''), name: String(p.name ?? ''), code: String(p.code ?? ''), price: p.price ?? 0, pieces: String(p.pieces ?? ''), category: String(p.category || 'General'), image: String(p.image || ''), imageTs: Number(p.imageTs || 0), outOfStock: !!p.outOfStock };
 }
-function productDocId(id) { const key = encodeURIComponent(String(id)); if (!key || key.length > 1400 || key === 'catalogConfig') throw new Error('ID inválido'); return key; }
+function productDocId(id) { const key = encodeURIComponent(String(id)); if (!key || key.length > 1400 || key === 'catalogConfig' || key === 'promociones') throw new Error('ID inválido'); return key; }
 async function compressImageDataUrl(dataUrl) {
   if (!/^data:image\//i.test(dataUrl)) { if (dataUrl.length > MAX_IMAGE_CHARS) throw new Error('La imagen supera 500,000 caracteres.'); return dataUrl; }
   const image = new Image();
@@ -1377,6 +1492,15 @@ window.__saveProductToFirebase = async function(p) {
     const product = safePublicProduct(p);
     if (product.image && product.image.length > MAX_IMAGE_CHARS) product.image = await compressImageDataUrl(product.image);
     if (product.image.length > MAX_IMAGE_CHARS) throw new Error('Foto demasiado grande para guardar.');
+    // imageTs solo cambia cuando cambia la foto: así el POS baja la foto nueva
+    // sola sin rebajar todas cuando cambian precios o stock.
+    try {
+      const ref = doc(db, 'productos', productDocId(product.id));
+      const prev = await getDoc(ref);
+      const prevData = prev.exists() ? prev.data() : null;
+      product.imageTs = (!prevData || String(prevData.image || '') !== product.image)
+        ? Date.now() : Number(prevData.imageTs || 0);
+    } catch(e) { product.imageTs = Date.now(); }
     await setDoc(doc(db, 'productos', productDocId(product.id)), product);
     console.log('[DIGAR] Guardado en Firebase:', product.name);
   } catch(e) { console.error(e); alert('No se pudo guardar en Firebase: ' + (e.message || e)); }
@@ -1394,7 +1518,9 @@ onAuthStateChanged(auth, user => {
   if (window.__setAdminLoggedIn) window.__setAdminLoggedIn(!!user, user ? user.email : '');
 });
 onSnapshot(catalogCollection, snapshot => {
-  const cloudProducts = snapshot.docs.filter(d => d.id !== 'catalogConfig').map(d => safePublicProduct(d.data()));
+  const cloudProducts = snapshot.docs.filter(d => d.id !== 'catalogConfig' && d.id !== 'promociones').map(d => safePublicProduct(d.data()));
+  const promosDoc = snapshot.docs.find(d => d.id === 'promociones');
+  if (window.__refreshPromosFromFirebase) window.__refreshPromosFromFirebase(promosDoc ? promosDoc.data() : null);
   if (cloudProducts.length && window.__refreshCatalogFromFirebase) window.__refreshCatalogFromFirebase(cloudProducts);
 }, error => {
   console.warn('[DIGAR] Sin conexión a Firebase, se mantiene la vista local:', error);
