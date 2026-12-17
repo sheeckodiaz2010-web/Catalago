@@ -530,9 +530,7 @@ body{overflow-x:hidden}
     <div class="admin-actions">
       <button class="admin-action-btn primary" id="adminAddBtn">+ Nuevo producto</button>
       <button class="admin-action-btn" id="adminCatsBtn">Categorías</button>
-      <button class="admin-action-btn" id="adminOptimizeBtn">Optimizar fotos</button>
     </div>
-    <div id="adminOptimizeProgress" style="display:none;padding:10px 14px;font-size:13px;color:#475569"></div>
     <div class="admin-toolbar2">
       <input type="search" id="adminSearch" placeholder="Buscar por nombre o código…"/>
       <div class="admin-tabs2">
@@ -672,34 +670,36 @@ const saveCart = () => { try{ localStorage.setItem(LS_CART, JSON.stringify(cart)
 const saveFavs = () => { try{ localStorage.setItem(LS_FAV, JSON.stringify([...favs])); }catch(e){} };
 const saveFotos = () => { try{ localStorage.setItem(LS_FOTO, JSON.stringify(fotoOverride)); return true; }catch(e){ return false; } };
 
-/* ---------- Fotos ligeras: máx 600 px, JPEG ~0.75 (25-35 KB típico) ---------- */
-const FOTO_MAX_PX = 600, FOTO_CALIDAD = 0.75;
-const FOTO_PESADA_CHARS = 60000; // ~45 KB binarios en base64
+/* ---------- Fotos en alta calidad: solo se toca la foto si es enorme y no
+   cabría en el documento de Firestore (límite 1 MB). Una foto normal se
+   guarda tal cual, sin bajar calidad. ---------- */
+const FOTO_MAX_PX = 1600, FOTO_CALIDAD = 0.92;
+const FOTO_LIMITE_CHARS = 900000; // margen bajo el límite de 1 MB por documento
 function comprimirFotoDataUrl(dataUrl){
   return new Promise((resolve, reject) => {
     if (!/^data:image\//i.test(dataUrl || '')) { resolve(dataUrl); return; }
+    // Foto normal: intacta, byte a byte.
+    if (dataUrl.length <= FOTO_LIMITE_CHARS) { resolve(dataUrl); return; }
     const im = new Image();
     im.onload = () => {
       try {
         const sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
         if (!sw || !sh) { resolve(dataUrl); return; }
-        // Ya chica y ligera: se queda tal cual.
-        if (Math.max(sw, sh) <= FOTO_MAX_PX && dataUrl.length <= FOTO_PESADA_CHARS) { resolve(dataUrl); return; }
         let mejor = null;
-        for (const escala of [1, 0.85, 0.7, 0.55]) {
+        for (const escala of [1, 0.85, 0.7, 0.55, 0.4]) {
           const base = Math.min(1, FOTO_MAX_PX / Math.max(sw, sh)) * escala;
           const w = Math.max(1, Math.round(sw * base)), h = Math.max(1, Math.round(sh * base));
           const c = document.createElement('canvas'); c.width = w; c.height = h;
           const ctx = c.getContext('2d', { alpha: false });
           ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
           ctx.drawImage(im, 0, 0, w, h);
-          for (const q of [FOTO_CALIDAD, 0.65, 0.55]) {
+          for (const q of [FOTO_CALIDAD, 0.88, 0.84, 0.8, 0.75, 0.7, 0.65]) {
             const out = c.toDataURL('image/jpeg', q);
             if (!mejor || out.length < mejor.length) mejor = out;
-            if (out.length <= 48000) { resolve(out.length < dataUrl.length ? out : dataUrl); return; }
+            if (out.length <= FOTO_LIMITE_CHARS) { resolve(out); return; }
           }
         }
-        resolve(mejor && mejor.length < dataUrl.length ? mejor : dataUrl);
+        resolve(mejor || dataUrl);
       } catch(e) { reject(e); }
     };
     im.onerror = () => reject(new Error('No se pudo leer la foto.'));
@@ -1237,49 +1237,6 @@ async function deleteSelectedAdmin(){
 document.getElementById('adminDelSelBtn').addEventListener('click', deleteSelectedAdmin);
 document.getElementById('adminClearSelBtn').addEventListener('click', () => { adminSelected.clear(); renderAdminGrid(); });
 
-/* ---------- Optimizar fotos pesadas ya guardadas ---------- */
-let optimizandoFotos = false, detenerOptimizacion = false;
-function fotosPesadas(){ return PRODUCTS.filter(p => p.image && p.image.length > FOTO_PESADA_CHARS); }
-async function optimizarFotosAdmin(){
-  const btn = document.getElementById('adminOptimizeBtn');
-  const prog = document.getElementById('adminOptimizeProgress');
-  if (optimizandoFotos){ detenerOptimizacion = true; btn.textContent = 'Deteniendo…'; return; }
-  if (!adminLoggedIn){ openAdminLogin(); return; }
-  if (!window.__saveOptimizedPhoto){ toast('Firebase todavía se está inicializando. Intenta en unos segundos.'); return; }
-  const pesadas = fotosPesadas();
-  if (!pesadas.length){ toast('Todas las fotos ya están ligeras'); return; }
-  const mbAntes = pesadas.reduce((a,p)=>a+p.image.length,0) * 0.75 / 1048576;
-  if (!confirm('Se van a comprimir ' + pesadas.length + ' fotos pesadas (pesan ~' + mbAntes.toFixed(1) + ' MB en total).\n\nNo se cambia ningún precio ni dato, solo la foto se hace más ligera para que el catálogo cargue rápido. Puedes detenerlo cuando quieras y seguir después.\n\n¿Empezar?')) return;
-  optimizandoFotos = true; detenerOptimizacion = false;
-  btn.textContent = 'Detener';
-  prog.style.display = 'block';
-  let hechas = 0, fallidas = 0, charsAntes = 0, charsDespues = 0;
-  for (const pr of pesadas){
-    if (detenerOptimizacion) break;
-    prog.textContent = 'Optimizando fotos: ' + (hechas + fallidas + 1) + ' de ' + pesadas.length + '… (' + pr.name + ')';
-    try {
-      const antes = pr.image.length;
-      const ligera = await comprimirFotoDataUrl(pr.image);
-      if (ligera && ligera.length < antes){
-        await window.__saveOptimizedPhoto(pr.id, ligera);
-        pr.image = ligera;
-        charsAntes += antes; charsDespues += ligera.length;
-      }
-      hechas++;
-    } catch(e){ fallidas++; console.warn('[DIGAR] No se pudo optimizar', pr.name, e); }
-    if ((hechas + fallidas) % 10 === 0) await new Promise(r => setTimeout(r, 150));
-  }
-  optimizandoFotos = false;
-  btn.textContent = 'Optimizar fotos';
-  const mbA = (charsAntes * 0.75 / 1048576).toFixed(1), mbD = (charsDespues * 0.75 / 1048576).toFixed(1);
-  const resumen = (detenerOptimizacion ? 'Detenido. ' : 'Listo. ') + hechas + ' fotos optimizadas'
-    + (fallidas ? ', ' + fallidas + ' fallaron' : '')
-    + (charsAntes ? ' · peso: ' + mbA + ' MB → ' + mbD + ' MB' : '');
-  prog.textContent = resumen;
-  renderAdminGrid(); renderGrid();
-  toast(resumen);
-}
-document.getElementById('adminOptimizeBtn').addEventListener('click', optimizarFotosAdmin);
 function openEditProduct(id){
   const pr = byId[id] || PRODUCTS.find(x=>x.id===id);
   if (!pr) return;
@@ -1538,7 +1495,7 @@ if ('serviceWorker' in navigator) {
 </script>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, updateDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 const firebaseConfig = {
   apiKey: 'AIzaSyBW2CuE6HcgqMoIccoUo8UBrYfPkW4scD8',
@@ -1558,31 +1515,34 @@ try {
 }
 const auth = getAuth(app);
 const catalogCollection = collection(db, 'productos');
-const MAX_IMAGE_CHARS = 500000;
+const MAX_IMAGE_CHARS = 900000; // margen bajo el límite de 1 MB por documento de Firestore
 function safePublicProduct(p) {
   return { id: String(p.id ?? ''), name: String(p.name ?? ''), code: String(p.code ?? ''), price: p.price ?? 0, pieces: String(p.pieces ?? ''), category: String(p.category || 'General'), image: String(p.image || ''), imageTs: Number(p.imageTs || 0), outOfStock: !!p.outOfStock };
 }
 function productDocId(id) { const key = encodeURIComponent(String(id)); if (!key || key.length > 1400 || key === 'catalogConfig' || key === 'promociones') throw new Error('ID inválido'); return key; }
 async function compressImageDataUrl(dataUrl) {
-  if (!/^data:image\//i.test(dataUrl)) { if (dataUrl.length > MAX_IMAGE_CHARS) throw new Error('La imagen supera 500,000 caracteres.'); return dataUrl; }
+  if (!/^data:image\//i.test(dataUrl)) { if (dataUrl.length > MAX_IMAGE_CHARS) throw new Error('La imagen supera 900,000 caracteres.'); return dataUrl; }
+  // Foto normal: se guarda tal cual, en alta calidad.
+  if (dataUrl.length <= MAX_IMAGE_CHARS) return dataUrl;
   const image = new Image();
   await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('No se pudo abrir la imagen.')); image.src = dataUrl; });
   const sw = image.naturalWidth || image.width, sh = image.naturalHeight || image.height;
-  // Máx 600 px y JPEG ~0.75: foto típica de 25-35 KB para que cargue rápido.
+  // Solo si es enorme: máx 1600 px, JPEG 0.92, bajando calidad poco a poco
+  // hasta que quepa en el documento.
   let mejor = null;
-  for (const escala of [1, .85, .7, .55]) {
-    const base = Math.min(1, 600 / Math.max(sw, sh)) * escala;
+  for (const escala of [1, .85, .7, .55, .4]) {
+    const base = Math.min(1, 1600 / Math.max(sw, sh)) * escala;
     const w = Math.max(1, Math.round(sw*base)), h = Math.max(1, Math.round(sh*base));
     const canvas = document.createElement('canvas'); canvas.width=w; canvas.height=h;
     const ctx = canvas.getContext('2d', {alpha:false}); if(!ctx) throw new Error('No se pudo preparar la foto.');
     ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h); ctx.drawImage(image,0,0,w,h);
-    for (const q of [.75,.65,.55,.45]) {
+    for (const q of [.92,.88,.84,.8,.75,.7,.65]) {
       const c = canvas.toDataURL('image/jpeg', q);
       if (!mejor || c.length < mejor.length) mejor = c;
-      if (c.length <= 48000) return c.length < dataUrl.length ? c : dataUrl;
+      if (c.length <= MAX_IMAGE_CHARS) return c;
     }
   }
-  if (mejor && mejor.length <= MAX_IMAGE_CHARS) return mejor.length < dataUrl.length ? mejor : dataUrl;
+  if (mejor && mejor.length <= MAX_IMAGE_CHARS) return mejor;
   throw new Error('La foto sigue siendo demasiado grande.');
 }
 window.__saveProductToFirebase = async function(p) {
@@ -1597,18 +1557,14 @@ window.__saveProductToFirebase = async function(p) {
       prevData = prev.exists() ? prev.data() : null;
     } catch(e) { prevData = null; }
     const fotoCambio = !prevData || String(prevData.image || '') !== product.image;
-    // Foto nueva/cambiada y pesada (>~45 KB): se comprime a máx 600 px.
-    if (product.image && fotoCambio && product.image.length > 60000) product.image = await compressImageDataUrl(product.image);
+    // Alta calidad: la foto se guarda tal cual; solo se reduce si es enorme
+    // y no cabría en el documento de Firestore.
+    if (product.image && fotoCambio && product.image.length > MAX_IMAGE_CHARS) product.image = await compressImageDataUrl(product.image);
     if (product.image.length > MAX_IMAGE_CHARS) throw new Error('Foto demasiado grande para guardar.');
     product.imageTs = fotoCambio ? Date.now() : Number(prevData.imageTs || 0);
     await setDoc(doc(db, 'productos', productDocId(product.id)), product);
     console.log('[DIGAR] Guardado en Firebase:', product.name);
   } catch(e) { console.error(e); alert('No se pudo guardar en Firebase: ' + (e.message || e)); }
-};
-// Solo reescribe foto + imageTs (botón Optimizar fotos); no toca otros campos.
-window.__saveOptimizedPhoto = async function(id, dataUrl) {
-  if (!auth.currentUser) throw new Error('Sin sesión de administrador.');
-  await updateDoc(doc(db, 'productos', productDocId(id)), { image: dataUrl, imageTs: Date.now() });
 };
 window.__deleteProductFromFirebase = async function(id) {
   try {
