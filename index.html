@@ -530,7 +530,9 @@ body{overflow-x:hidden}
     <div class="admin-actions">
       <button class="admin-action-btn primary" id="adminAddBtn">+ Nuevo producto</button>
       <button class="admin-action-btn" id="adminCatsBtn">Categorías</button>
+      <button class="admin-action-btn" id="adminOptimizeBtn">Optimizar fotos</button>
     </div>
+    <div id="adminOptimizeProgress" style="display:none;padding:10px 14px;font-size:13px;color:#475569"></div>
     <div class="admin-toolbar2">
       <input type="search" id="adminSearch" placeholder="Buscar por nombre o código…"/>
       <div class="admin-tabs2">
@@ -669,6 +671,50 @@ const piecesLabel = pc => {
 const saveCart = () => { try{ localStorage.setItem(LS_CART, JSON.stringify(cart)); }catch(e){} };
 const saveFavs = () => { try{ localStorage.setItem(LS_FAV, JSON.stringify([...favs])); }catch(e){} };
 const saveFotos = () => { try{ localStorage.setItem(LS_FOTO, JSON.stringify(fotoOverride)); return true; }catch(e){ return false; } };
+
+/* ---------- Fotos ligeras: máx 600 px, JPEG ~0.75 (25-35 KB típico) ---------- */
+const FOTO_MAX_PX = 600, FOTO_CALIDAD = 0.75;
+const FOTO_PESADA_CHARS = 60000; // ~45 KB binarios en base64
+function comprimirFotoDataUrl(dataUrl){
+  return new Promise((resolve, reject) => {
+    if (!/^data:image\//i.test(dataUrl || '')) { resolve(dataUrl); return; }
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+        if (!sw || !sh) { resolve(dataUrl); return; }
+        // Ya chica y ligera: se queda tal cual.
+        if (Math.max(sw, sh) <= FOTO_MAX_PX && dataUrl.length <= FOTO_PESADA_CHARS) { resolve(dataUrl); return; }
+        let mejor = null;
+        for (const escala of [1, 0.85, 0.7, 0.55]) {
+          const base = Math.min(1, FOTO_MAX_PX / Math.max(sw, sh)) * escala;
+          const w = Math.max(1, Math.round(sw * base)), h = Math.max(1, Math.round(sh * base));
+          const c = document.createElement('canvas'); c.width = w; c.height = h;
+          const ctx = c.getContext('2d', { alpha: false });
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(im, 0, 0, w, h);
+          for (const q of [FOTO_CALIDAD, 0.65, 0.55]) {
+            const out = c.toDataURL('image/jpeg', q);
+            if (!mejor || out.length < mejor.length) mejor = out;
+            if (out.length <= 48000) { resolve(out.length < dataUrl.length ? out : dataUrl); return; }
+          }
+        }
+        resolve(mejor && mejor.length < dataUrl.length ? mejor : dataUrl);
+      } catch(e) { reject(e); }
+    };
+    im.onerror = () => reject(new Error('No se pudo leer la foto.'));
+    im.src = dataUrl;
+  });
+}
+async function comprimirFotoFile(file){
+  const dataUrl = await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => reject(new Error('No se pudo leer la foto.'));
+    r.readAsDataURL(file);
+  });
+  return comprimirFotoDataUrl(dataUrl);
+}
 
 let toastTimer;
 function toast(msg){
@@ -838,10 +884,45 @@ function cardHTML(p, i){
     + '</div></article>';
 }
 
+/* Render por partes: primera pantalla inmediata, resto al acercarse el scroll. */
+const GRID_TANDA = 24;
+let gridLista = [], gridMostradas = 0, gridFirma = '';
+let gridSentinel = null, gridObserver = null;
+function gridFirmaActual(){ return [state.q, state.cat, state.sort, state.showOut, state.onlyFavs].join('|'); }
+function asegurarSentinel(){
+  if (gridSentinel) return;
+  gridSentinel = document.createElement('div');
+  gridSentinel.id = 'gridSentinel';
+  gridSentinel.style.cssText = 'height:1px;width:100%';
+  grid.after(gridSentinel);
+  if ('IntersectionObserver' in window) {
+    gridObserver = new IntersectionObserver(entries => {
+      if (entries.some(en => en.isIntersecting)) mostrarMasGrid();
+    }, { rootMargin: '700px 0px' });
+    gridObserver.observe(gridSentinel);
+  }
+}
+function mostrarMasGrid(){
+  if (gridMostradas >= gridLista.length) return;
+  const hasta = Math.min(gridLista.length, gridMostradas + GRID_TANDA);
+  const html = gridLista.slice(gridMostradas, hasta).map((p, i) => cardHTML(p, gridMostradas + i)).join('');
+  grid.insertAdjacentHTML('beforeend', html);
+  gridMostradas = hasta;
+}
 function renderGrid(){
   const list = getFiltered();
   $('#count').textContent = list.length + ' de ' + PRODUCTS.length + ' productos';
-  grid.innerHTML = list.map((p,i)=>cardHTML(p,i)).join('');
+  const firma = gridFirmaActual();
+  // Si el filtro no cambió (p. ej. llegó una actualización de Firebase),
+  // se conserva cuántas tarjetas ya se veían para no brincar el scroll.
+  const conservar = (firma === gridFirma) ? gridMostradas : 0;
+  gridFirma = firma;
+  gridLista = list;
+  gridMostradas = 0;
+  grid.innerHTML = '';
+  asegurarSentinel();
+  const objetivo = Math.min(list.length, Math.max(GRID_TANDA, conservar));
+  while (gridMostradas < objetivo) mostrarMasGrid();
   $('#empty').classList.toggle('show', list.length === 0);
   renderBest();
 }
@@ -1111,7 +1192,7 @@ function renderAdminGrid(){
   list.sort((a,b)=>(a.name||'').localeCompare(b.name||'','es',{sensitivity:'base',numeric:true}));
   const gridEl = document.getElementById('adminGrid');
   gridEl.innerHTML = list.map(p => {
-    const img = p.image ? '<img src="'+p.image+'" alt="">' : '<div style="width:56px;height:56px;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:11px;font-weight:800;background:#f1f5f9;border:1.5px dashed #cbd5e1;border-radius:12px;flex-shrink:0">Sin foto</div>';
+    const img = p.image ? '<img src="'+p.image+'" alt="" loading="lazy" decoding="async">' : '<div style="width:56px;height:56px;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:11px;font-weight:800;background:#f1f5f9;border:1.5px dashed #cbd5e1;border-radius:12px;flex-shrink:0">Sin foto</div>';
     const checked = adminSelected.has(p.id) ? ' checked' : '';
     return '<div class="admin-row'+(adminSelected.has(p.id)?' selected':'')+'" data-id="'+p.id+'"><input type="checkbox" class="admin-check" data-id="'+p.id+'"'+checked+' aria-label="Seleccionar"/>'+img
       + '<div class="mid"><div class="n">'+esc(p.name)+'</div><div class="meta">'+esc(p.code||'S/C')+' · '+esc(p.category||'General')+'<br>'+fmt(p.price)+' · '+(p.pieces?esc(p.pieces)+' · ':'')+(p.outOfStock?'<span style="color:#f59e0b;font-weight:800">INACTIVO</span>':'<span style="color:#059669;font-weight:800">ACTIVO</span>')+(!p.image?' · <span style="color:#64748b;font-weight:800">SIN FOTO</span>':'')+'</div></div>'
@@ -1155,6 +1236,50 @@ async function deleteSelectedAdmin(){
 }
 document.getElementById('adminDelSelBtn').addEventListener('click', deleteSelectedAdmin);
 document.getElementById('adminClearSelBtn').addEventListener('click', () => { adminSelected.clear(); renderAdminGrid(); });
+
+/* ---------- Optimizar fotos pesadas ya guardadas ---------- */
+let optimizandoFotos = false, detenerOptimizacion = false;
+function fotosPesadas(){ return PRODUCTS.filter(p => p.image && p.image.length > FOTO_PESADA_CHARS); }
+async function optimizarFotosAdmin(){
+  const btn = document.getElementById('adminOptimizeBtn');
+  const prog = document.getElementById('adminOptimizeProgress');
+  if (optimizandoFotos){ detenerOptimizacion = true; btn.textContent = 'Deteniendo…'; return; }
+  if (!adminLoggedIn){ openAdminLogin(); return; }
+  if (!window.__saveOptimizedPhoto){ toast('Firebase todavía se está inicializando. Intenta en unos segundos.'); return; }
+  const pesadas = fotosPesadas();
+  if (!pesadas.length){ toast('Todas las fotos ya están ligeras'); return; }
+  const mbAntes = pesadas.reduce((a,p)=>a+p.image.length,0) * 0.75 / 1048576;
+  if (!confirm('Se van a comprimir ' + pesadas.length + ' fotos pesadas (pesan ~' + mbAntes.toFixed(1) + ' MB en total).\n\nNo se cambia ningún precio ni dato, solo la foto se hace más ligera para que el catálogo cargue rápido. Puedes detenerlo cuando quieras y seguir después.\n\n¿Empezar?')) return;
+  optimizandoFotos = true; detenerOptimizacion = false;
+  btn.textContent = 'Detener';
+  prog.style.display = 'block';
+  let hechas = 0, fallidas = 0, charsAntes = 0, charsDespues = 0;
+  for (const pr of pesadas){
+    if (detenerOptimizacion) break;
+    prog.textContent = 'Optimizando fotos: ' + (hechas + fallidas + 1) + ' de ' + pesadas.length + '… (' + pr.name + ')';
+    try {
+      const antes = pr.image.length;
+      const ligera = await comprimirFotoDataUrl(pr.image);
+      if (ligera && ligera.length < antes){
+        await window.__saveOptimizedPhoto(pr.id, ligera);
+        pr.image = ligera;
+        charsAntes += antes; charsDespues += ligera.length;
+      }
+      hechas++;
+    } catch(e){ fallidas++; console.warn('[DIGAR] No se pudo optimizar', pr.name, e); }
+    if ((hechas + fallidas) % 10 === 0) await new Promise(r => setTimeout(r, 150));
+  }
+  optimizandoFotos = false;
+  btn.textContent = 'Optimizar fotos';
+  const mbA = (charsAntes * 0.75 / 1048576).toFixed(1), mbD = (charsDespues * 0.75 / 1048576).toFixed(1);
+  const resumen = (detenerOptimizacion ? 'Detenido. ' : 'Listo. ') + hechas + ' fotos optimizadas'
+    + (fallidas ? ', ' + fallidas + ' fallaron' : '')
+    + (charsAntes ? ' · peso: ' + mbA + ' MB → ' + mbD + ' MB' : '');
+  prog.textContent = resumen;
+  renderAdminGrid(); renderGrid();
+  toast(resumen);
+}
+document.getElementById('adminOptimizeBtn').addEventListener('click', optimizarFotosAdmin);
 function openEditProduct(id){
   const pr = byId[id] || PRODUCTS.find(x=>x.id===id);
   if (!pr) return;
@@ -1264,23 +1389,14 @@ document.getElementById('adminLogoutBtn').addEventListener('click', () => {
   closeAdminPanel();
 });
 document.getElementById('adminSearch').addEventListener('input', e => { adminQuery = e.target.value.trim(); renderAdminGrid(); });
-document.getElementById('adminFileInput').addEventListener('change', e => {
+document.getElementById('adminFileInput').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0];
   if (!f || !adminPendingId) return;
-  const url = URL.createObjectURL(f);
-  const im = new Image();
-  im.onload = () => {
-    const max = 640; let w = im.width, h = im.height;
-    if (w > max || h > max){ const s = max/Math.max(w,h); w = Math.round(w*s); h = Math.round(h*s); }
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    c.getContext('2d').drawImage(im, 0, 0, w, h);
-    URL.revokeObjectURL(url);
-    const dataUrl = c.toDataURL('image/jpeg', 0.72);
+  try {
+    const dataUrl = await comprimirFotoFile(f);
     const pr = byId[adminPendingId] || PRODUCTS.find(x=>x.id===adminPendingId);
     if (pr){ pr.image = dataUrl; renderAdminGrid(); renderGrid(); if (window.__saveProductToFirebase) window.__saveProductToFirebase(pr); toast('Foto actualizada'); }
-  };
-  im.onerror = () => { URL.revokeObjectURL(url); toast('No se pudo leer la foto'); };
-  im.src = url;
+  } catch(err){ toast('No se pudo procesar la foto'); }
   e.target.value = '';
 });
 document.getElementById('editSaveBtn').addEventListener('click', async () => {
@@ -1301,13 +1417,7 @@ document.getElementById('editSaveBtn').addEventListener('click', async () => {
     const file = document.getElementById('editImage').files[0];
     let img = pr.image;
     if (file){
-      const dataUrl = await readFileAsDataUrl(file);
-      const url = URL.createObjectURL(file); const im = new Image();
-      await new Promise((res,rej)=>{ im.onload=res; im.onerror=()=>rej(new Error('No se pudo leer la foto')); im.src=url; });
-      const max=640; let w=im.width,h=im.height;
-      if (w>max||h>max){ const s=max/Math.max(w,h); w=Math.round(w*s); h=Math.round(h*s); }
-      const c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(im,0,0,w,h); URL.revokeObjectURL(url);
-      img = c.toDataURL('image/jpeg',0.72);
+      img = await comprimirFotoFile(file);
     }
     pr.name=name; pr.code=code; pr.price=parseFloat(priceVal); pr.pieces=pieces; pr.category=cat; pr.image=img;
     closeEditProduct(); renderAdminGrid(); renderGrid();
@@ -1329,13 +1439,7 @@ document.getElementById('addSaveBtn').addEventListener('click', async () => {
   if (!file){ errEl.textContent='Selecciona una foto.'; return; }
   errEl.textContent = 'Guardando…';
   try {
-    const dataUrl = await readFileAsDataUrl(file);
-    const url = URL.createObjectURL(file); const im = new Image();
-    await new Promise((res,rej)=>{ im.onload=res; im.onerror=()=>rej(new Error('No se pudo leer la foto')); im.src=url; });
-    const max=640; let w=im.width,h=im.height;
-    if (w>max||h>max){ const s=max/Math.max(w,h); w=Math.round(w*s); h=Math.round(h*s); }
-    const c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(im,0,0,w,h); URL.revokeObjectURL(url);
-    const img = c.toDataURL('image/jpeg',0.72);
+    const img = await comprimirFotoFile(file);
     const newP = { id: Date.now().toString(), name, code, price: parseFloat(priceVal), pieces, category: cat, image: img, outOfStock: false, sold: 0 };
     PRODUCTS.unshift(newP); byId[newP.id]=newP;
     closeAddProduct(); renderAdminGrid(); renderGrid();
@@ -1368,19 +1472,7 @@ if (location.hash === '#admin' || location.hash === '#administrador'){
 /* ---------- Detalle + cambio de foto ---------- */
 let detailId = null, detailQty = 1;
 function procesarFoto(file, cb){
-  const url = URL.createObjectURL(file);
-  const im = new Image();
-  im.onload = () => {
-    const max = 640;
-    let w = im.width, h = im.height;
-    if (w > max || h > max){ const s = max/Math.max(w,h); w = Math.round(w*s); h = Math.round(h*s); }
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    c.getContext('2d').drawImage(im, 0, 0, w, h);
-    URL.revokeObjectURL(url);
-    cb(c.toDataURL('image/jpeg', 0.72));
-  };
-  im.onerror = () => { URL.revokeObjectURL(url); toast('No se pudo leer la foto'); };
-  im.src = url;
+  comprimirFotoFile(file).then(cb).catch(() => toast('No se pudo procesar la foto'));
 }
 function openDetail(id){
   const p = byId[id]; if(!p) return;
@@ -1446,7 +1538,7 @@ if ('serviceWorker' in navigator) {
 </script>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, updateDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 const firebaseConfig = {
   apiKey: 'AIzaSyBW2CuE6HcgqMoIccoUo8UBrYfPkW4scD8',
@@ -1476,34 +1568,47 @@ async function compressImageDataUrl(dataUrl) {
   const image = new Image();
   await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('No se pudo abrir la imagen.')); image.src = dataUrl; });
   const sw = image.naturalWidth || image.width, sh = image.naturalHeight || image.height;
-  const initScale = Math.min(1, 720 / Math.max(sw, sh));
-  for (const scale of [initScale, Math.min(initScale,.88), Math.min(initScale,.75), Math.min(initScale,.62), Math.min(initScale,.5)]) {
-    const w = Math.max(1, Math.round(sw*scale)), h = Math.max(1, Math.round(sh*scale));
+  // Máx 600 px y JPEG ~0.75: foto típica de 25-35 KB para que cargue rápido.
+  let mejor = null;
+  for (const escala of [1, .85, .7, .55]) {
+    const base = Math.min(1, 600 / Math.max(sw, sh)) * escala;
+    const w = Math.max(1, Math.round(sw*base)), h = Math.max(1, Math.round(sh*base));
     const canvas = document.createElement('canvas'); canvas.width=w; canvas.height=h;
     const ctx = canvas.getContext('2d', {alpha:false}); if(!ctx) throw new Error('No se pudo preparar la foto.');
     ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h); ctx.drawImage(image,0,0,w,h);
-    for (const q of [.82,.72,.62,.52,.42,.32]) { const c = canvas.toDataURL('image/jpeg', q); if (c.length <= MAX_IMAGE_CHARS) return c; }
+    for (const q of [.75,.65,.55,.45]) {
+      const c = canvas.toDataURL('image/jpeg', q);
+      if (!mejor || c.length < mejor.length) mejor = c;
+      if (c.length <= 48000) return c.length < dataUrl.length ? c : dataUrl;
+    }
   }
+  if (mejor && mejor.length <= MAX_IMAGE_CHARS) return mejor.length < dataUrl.length ? mejor : dataUrl;
   throw new Error('La foto sigue siendo demasiado grande.');
 }
 window.__saveProductToFirebase = async function(p) {
   try {
     if (!auth.currentUser) { alert('Inicia sesión como administrador para guardar en Firebase. El cambio quedó solo en esta pantalla.'); return; }
     const product = safePublicProduct(p);
-    if (product.image && product.image.length > MAX_IMAGE_CHARS) product.image = await compressImageDataUrl(product.image);
-    if (product.image.length > MAX_IMAGE_CHARS) throw new Error('Foto demasiado grande para guardar.');
     // imageTs solo cambia cuando cambia la foto: así el POS baja la foto nueva
     // sola sin rebajar todas cuando cambian precios o stock.
+    let prevData = null;
     try {
-      const ref = doc(db, 'productos', productDocId(product.id));
-      const prev = await getDoc(ref);
-      const prevData = prev.exists() ? prev.data() : null;
-      product.imageTs = (!prevData || String(prevData.image || '') !== product.image)
-        ? Date.now() : Number(prevData.imageTs || 0);
-    } catch(e) { product.imageTs = Date.now(); }
+      const prev = await getDoc(doc(db, 'productos', productDocId(product.id)));
+      prevData = prev.exists() ? prev.data() : null;
+    } catch(e) { prevData = null; }
+    const fotoCambio = !prevData || String(prevData.image || '') !== product.image;
+    // Foto nueva/cambiada y pesada (>~45 KB): se comprime a máx 600 px.
+    if (product.image && fotoCambio && product.image.length > 60000) product.image = await compressImageDataUrl(product.image);
+    if (product.image.length > MAX_IMAGE_CHARS) throw new Error('Foto demasiado grande para guardar.');
+    product.imageTs = fotoCambio ? Date.now() : Number(prevData.imageTs || 0);
     await setDoc(doc(db, 'productos', productDocId(product.id)), product);
     console.log('[DIGAR] Guardado en Firebase:', product.name);
   } catch(e) { console.error(e); alert('No se pudo guardar en Firebase: ' + (e.message || e)); }
+};
+// Solo reescribe foto + imageTs (botón Optimizar fotos); no toca otros campos.
+window.__saveOptimizedPhoto = async function(id, dataUrl) {
+  if (!auth.currentUser) throw new Error('Sin sesión de administrador.');
+  await updateDoc(doc(db, 'productos', productDocId(id)), { image: dataUrl, imageTs: Date.now() });
 };
 window.__deleteProductFromFirebase = async function(id) {
   try {
