@@ -254,9 +254,13 @@ footer{background:var(--primary);color:#cbd5e1;margin-top:26px}
 .co-phone{display:flex;border:1.5px solid #cbd5e1;border-radius:10px;overflow:hidden;height:46px}
 .co-phone span{display:flex;align-items:center;padding:0 12px;border-right:1.5px solid #cbd5e1;white-space:nowrap;font-size:14px;background:#f8fafc}
 .co-phone input{flex:1;border:0;height:100%;padding:0 12px;font-size:16px;outline:none}
-.digar-date-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:8px 0}
-.digar-date{border:1.5px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;font-size:12px;color:#334155}
-.digar-date strong{font-size:16px;color:#1e293b}
+.co-city-grid{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 2px}
+.co-city{border:1.5px solid #cbd5e1;background:#fff;border-radius:999px;padding:11px 16px;cursor:pointer;font-size:15px;font-weight:700;color:#334155}
+.co-city.active{background:#dc2626;border-color:#dc2626;color:#fff}
+.digar-ruta-aviso{background:#f0fdf4;border:1.5px solid #22c55e;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.45;color:#14532d;margin:8px 0 2px}
+.digar-date-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.digar-date{border:1.5px solid #cbd5e1;background:#fff;border-radius:12px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font-size:13px;color:#334155}
+.digar-date strong{font-size:16px;color:#1e293b;text-transform:capitalize}
 .digar-date.active{background:#10b981;border-color:#10b981;color:#fff}
 .digar-date.active strong{color:#fff}
 .digar-date-note{font-size:12px;color:#64748b;margin:4px 0}
@@ -540,20 +544,22 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
       <input id="coNegocio" type="text" placeholder="Nombre de tu negocio" autocomplete="organization"/>
       <label class="co-l" for="coTel">Teléfono celular</label>
       <div class="co-phone"><span>🇲🇽 +52</span><input id="coTel" type="tel" inputmode="numeric" maxlength="14" placeholder="10 dígitos" autocomplete="tel-national"/></div>
-      <label class="co-l" for="coLocalidad">Ciudad</label>
-      <select id="coLocalidad" autocomplete="address-level2">
-        <option value="">Selecciona tu ciudad</option>
-        <option value="Sabinas">Sabinas</option>
-        <option value="Agujita">Agujita</option>
-        <option value="Cloete">Cloete</option>
-        <option value="Rosita">Rosita</option>
-        <option value="Palau">Palau</option>
-        <option value="Múzquiz">Múzquiz</option>
-      </select>
+      <label class="co-l">📍 ¿En qué ciudad estás?</label>
+      <div class="co-city-grid" id="coCityGrid">
+        <button type="button" class="co-city" data-ciudad="Sabinas">Sabinas</button>
+        <button type="button" class="co-city" data-ciudad="Rosita">Rosita</button>
+        <button type="button" class="co-city" data-ciudad="Múzquiz">Múzquiz</button>
+        <button type="button" class="co-city" data-ciudad="Palau">Palau</button>
+        <button type="button" class="co-city" data-ciudad="Agujita">Agujita</button>
+        <button type="button" class="co-city" data-ciudad="Cloete">Cloete</button>
+        <button type="button" class="co-city" data-ciudad="Otra">Otra</button>
+      </div>
+      <input id="coLocalidad" type="hidden" value=""/>
+      <input id="coLocalidadOtra" type="text" placeholder="Escribe tu ciudad" autocomplete="address-level2" style="display:none;margin-top:8px"/>
       <label class="co-l" for="coColonia">Colonia</label>
       <input id="coColonia" type="text" placeholder="Colonia donde está tu negocio" autocomplete="address-level3"/>
-      <h3>Fecha de entrega</h3>
-      <p class="digar-date-note">Elige un día dentro de los próximos 7 días. Los domingos no están disponibles.</p>
+      <h3>🚚 Fecha de entrega</h3>
+      <div class="digar-ruta-aviso" id="digarRutaAviso">📍 Escoge tu ciudad y te digo qué día te entrego 🚚</div>
       <div class="digar-date-grid" id="digarDateGrid"></div>
       <p class="digar-date-note">La fecha solicitada está sujeta a confirmación de DIGAR.</p>
       <h3>Pago</h3>
@@ -1149,29 +1155,93 @@ $('#overlay').addEventListener('click', () => { closeCart(); closeDetail(); });
 
 /* ---------- Checkout con datos (restaurado del catálogo anterior) ---------- */
 let selectedDate = '';
+/* Ruta de Sergio, solo lunes a viernes (0=domingo … 6=sábado):
+   Lun/Mar Rosita, Agujita y Cloete · Mié/Vie Sabinas · Jue Múzquiz y Palau */
+const RUTA_ENTREGA = {
+  'sabinas': [3,5],
+  'rosita': [1,2], 'nueva rosita': [1,2],
+  'agujita': [1,2],
+  'cloete': [1,2],
+  'muzquiz': [4],
+  'palau': [4]
+};
+function normalizaCiudad(c){
+  return String(c || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+}
+function diasEntregaCiudad(ciudad){
+  return RUTA_ENTREGA[normalizaCiudad(ciudad)] || [1,2,3,4,5];
+}
+function claveFecha(d){
+  return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+}
+function proximasFechasEntrega(ciudad, desde, cantidad){
+  const dias = diasEntregaCiudad(ciudad);
+  const base = new Date(desde); base.setHours(12,0,0,0);
+  const fechas = [];
+  for (let i=0; fechas.length < (cantidad || 3) && i < 21; i++){
+    const d = new Date(base); d.setDate(base.getDate()+i);
+    if (dias.includes(d.getDay())) fechas.push(d);
+  }
+  return fechas;
+}
+function ciudadEscogida(){
+  const sel = document.getElementById('coLocalidad').value;
+  if (sel === 'Otra') return document.getElementById('coLocalidadOtra').value.trim();
+  return sel;
+}
+function textoDiasRuta(ciudad){
+  const dias = diasEntregaCiudad(ciudad);
+  const nombres = {1:'lunes',2:'martes',3:'miércoles',4:'jueves',5:'viernes'};
+  if (dias.length === 5) return 'de lunes a viernes';
+  if (dias.length === 1) return 'los ' + nombres[dias[0]];
+  return dias.map(d => nombres[d]).join(' y ');
+}
 function renderDates(){
   const gridEl = document.getElementById('digarDateGrid');
+  const avisoEl = document.getElementById('digarRutaAviso');
   if (!gridEl) return;
   gridEl.innerHTML = '';
+  const sel = document.getElementById('coLocalidad').value;
+  if (!sel){
+    selectedDate = '';
+    if (avisoEl) avisoEl.textContent = '📍 Escoge tu ciudad y te digo qué día te entrego 🚚';
+    return;
+  }
+  const ciudad = ciudadEscogida();
   const today = new Date(); today.setHours(12,0,0,0);
-  const allowed = [];
-  for (let i=1;i<=7;i++){
-    const d = new Date(today); d.setDate(today.getDate()+i);
-    if (d.getDay() === 0) continue;
-    const key = [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
-    allowed.push(key);
+  const fechas = proximasFechasEntrega(ciudad, today, 3);
+  const allowed = fechas.map(claveFecha);
+  if (!allowed.includes(selectedDate)) selectedDate = allowed[0] || '';
+  fechas.forEach(d => {
+    const key = claveFecha(d);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'digar-date' + (selectedDate===key ? ' active' : '');
-    const lab = document.createElement('small'); lab.textContent = d.toLocaleDateString('es-MX',{weekday:'short'});
-    const num = document.createElement('strong'); num.textContent = d.getDate();
-    const mon = document.createElement('small'); mon.textContent = d.toLocaleDateString('es-MX',{month:'short'});
-    btn.append(lab,num,mon);
+    const lab = document.createElement('strong');
+    lab.textContent = key === claveFecha(today) ? 'Hoy' : d.toLocaleDateString('es-MX',{weekday:'long'});
+    const num = document.createElement('span');
+    num.textContent = d.toLocaleDateString('es-MX',{day:'numeric',month:'long'});
+    btn.append(lab,num);
     btn.addEventListener('click', () => { selectedDate = key; renderDates(); });
     gridEl.appendChild(btn);
+  });
+  if (avisoEl && selectedDate){
+    const fechaTxt = new Date(selectedDate + 'T12:00:00').toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'}).replace(',','');
+    const donde = ciudad ? 'En ' + ciudad + ' entrego ' + textoDiasRuta(ciudad) + '. ' : 'Entrego de lunes a viernes. ';
+    avisoEl.textContent = '📍 ' + donde + 'Tu pedido te llega el ' + fechaTxt + ' 👍';
   }
-  if (!allowed.includes(selectedDate)) selectedDate = '';
 }
+function escogerCiudad(ciudad){
+  document.getElementById('coLocalidad').value = ciudad;
+  document.querySelectorAll('#coCityGrid .co-city').forEach(b => b.classList.toggle('active', b.dataset.ciudad === ciudad));
+  document.getElementById('coLocalidadOtra').style.display = ciudad === 'Otra' ? '' : 'none';
+  selectedDate = '';
+  renderDates();
+}
+document.querySelectorAll('#coCityGrid .co-city').forEach(b => {
+  b.addEventListener('click', () => escogerCiudad(b.dataset.ciudad));
+});
+document.getElementById('coLocalidadOtra').addEventListener('input', renderDates);
 function loadCliente(){
   try { return JSON.parse(localStorage.getItem('digar_cliente') || '{}') || {}; } catch(e){ return {}; }
 }
@@ -1191,13 +1261,18 @@ function openCheckout(){
   setIfEmpty('coNombre', c.nombre);
   setIfEmpty('coNegocio', c.negocio);
   setIfEmpty('coTel', c.tel);
-  setIfEmpty('coLocalidad', c.localidad);
+  if (c.localidad && !document.getElementById('coLocalidad').value){
+    const chip = Array.from(document.querySelectorAll('#coCityGrid .co-city')).find(b => b.dataset.ciudad === c.localidad);
+    if (chip) escogerCiudad(c.localidad);
+    else { document.getElementById('coLocalidadOtra').value = c.localidad; escogerCiudad('Otra'); }
+  }
   setIfEmpty('coColonia', c.colonia);
   if (c.pago){
     const r = Array.from(document.querySelectorAll('input[name="coPago"]')).find(x => x.value === c.pago);
     if (r) r.checked = true;
   }
   document.getElementById('coError').textContent = '';
+  selectedDate = '';
   renderDates();
   document.getElementById('checkoutModal').classList.add('show');
   document.getElementById('overlay').classList.add('show');
@@ -1209,7 +1284,8 @@ function closeCheckout(){
 function sendOrderWhatsApp(){
   const err = document.getElementById('coError');
   const val = id => document.getElementById(id).value.trim();
-  const nombre = val('coNombre'), negocio = val('coNegocio'), localidad = val('coLocalidad'), colonia = val('coColonia');
+  const nombre = val('coNombre'), negocio = val('coNegocio'), colonia = val('coColonia');
+  const localidad = val('coLocalidad') === 'Otra' ? val('coLocalidadOtra') : val('coLocalidad');
   let tel = val('coTel').replace(/\D/g,'');
   if (tel.length === 12 && tel.startsWith('52')) tel = tel.slice(2);
   const pagoEl = document.querySelector('input[name="coPago"]:checked');
