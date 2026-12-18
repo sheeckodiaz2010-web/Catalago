@@ -34,11 +34,12 @@ img{display:block;max-width:100%}
 #promoBubbleCount{background:#fff;color:#e11d48;border-radius:999px;min-width:23px;height:23px;display:flex;align-items:center;justify-content:center;font-size:13px;padding:0 6px}
 #promoOverlay{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:114;opacity:0;pointer-events:none;transition:opacity .25s}
 #promoOverlay.show{opacity:1;pointer-events:auto}
-#promoSheet{position:fixed;left:0;right:0;bottom:0;z-index:115;background:#fff;width:min(560px,100%);margin:0 auto;max-height:88dvh;overflow-y:auto;border-radius:22px 22px 0 0;padding:12px 18px calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 34px rgba(0,0,0,.28);transform:translateY(105%);transition:transform .3s ease}
+#promoSheet{position:fixed;left:0;right:0;bottom:0;z-index:115;background:#fff;width:min(560px,100%);margin:0 auto;max-height:88dvh;overflow-y:auto;border-radius:22px 22px 0 0;padding:0 18px calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 34px rgba(0,0,0,.28);transform:translateY(105%);transition:transform .3s ease}
 #promoSheet.show{transform:none}
 @media(min-width:640px){#promoSheet{bottom:24px;border-radius:22px}}
-.promo-grab{width:44px;height:5px;border-radius:99px;background:#e2e8f0;margin:2px auto 12px}
-.promo-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.promo-grab{width:44px;height:5px;border-radius:99px;background:#e2e8f0;margin:12px auto 2px}
+/* Encabezado pegado arriba: la ✕ siempre visible aunque baje la lista */
+.promo-sheet-head{position:sticky;top:0;z-index:5;background:#fff;display:flex;align-items:center;justify-content:space-between;margin:0 -18px 4px;padding:10px 18px 8px;box-shadow:0 8px 14px -12px rgba(15,23,42,.35)}
 .promo-sheet-head h3{font-size:19px;font-weight:900}
 .promo-item{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid #f1f5f9;align-items:flex-start}
 .promo-item:last-child{border-bottom:none}
@@ -62,8 +63,15 @@ header{position:sticky;top:0;z-index:90;background:linear-gradient(135deg,var(--
 .brand-txt span{font-size:11px;color:#cbd5e1;font-weight:500}
 .search-wrap{flex:1;position:relative;min-width:0}
 .search-wrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:.45;pointer-events:none}
-#search{width:100%;height:42px;border-radius:999px;border:none;background:#fff;color:var(--text);padding:0 14px 0 40px;outline:none;box-shadow:inset 0 0 0 1px var(--border)}
+#search{width:100%;height:42px;border-radius:999px;border:none;background:#fff;color:var(--text);padding:0 44px 0 40px;outline:none;box-shadow:inset 0 0 0 1px var(--border)}
 #search:focus{box-shadow:0 0 0 3px rgba(16,185,129,.35)}
+#searchClear{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:33px;height:33px;border-radius:50%;background:#f1f5f9;color:var(--gray);font-size:15px;font-weight:900;display:none;align-items:center;justify-content:center}
+#searchClear.show{display:flex}
+#searchClear:active{background:#e2e8f0}
+/* Buscando: fuera hero y cuadritos, resultados luego luego bajo el buscador */
+body.buscando .hero,body.buscando .cats-sec{display:none}
+#searchStatus{display:none;max-width:1200px;margin:0 auto;padding:14px 16px 2px;font-size:15.5px;font-weight:800;color:var(--text)}
+body.buscando #searchStatus{display:block}
 .cart-btn{position:relative;flex-shrink:0;width:44px;height:44px;border-radius:999px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;transition:background .2s}
 .cart-btn:active{background:rgba(255,255,255,.25)}
 .cart-count{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
@@ -221,7 +229,8 @@ footer{background:var(--primary);color:#cbd5e1;margin-top:26px}
 .d-img{position:relative;aspect-ratio:4/3;background:linear-gradient(135deg,#e2e8f0,#f1f5f9)}
 .d-img img{width:100%;height:100%;object-fit:cover}
 .d-img .ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:64px;font-weight:800;color:#94a3b8}
-.d-close{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.94);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+/* ✕ del detalle pegada arriba, igual que en promociones */
+.d-close{position:sticky;top:12px;z-index:6;margin:12px 12px -52px auto;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.94);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;box-shadow:0 2px 10px rgba(0,0,0,.2)}
 .d-body{padding:18px 18px 22px}
 .d-body h2{font-size:21px;line-height:1.25;text-transform:capitalize}
 .d-meta{margin-top:6px;font-size:13.5px;color:var(--gray);font-weight:600;display:flex;flex-wrap:wrap;gap:6px 14px}
@@ -428,6 +437,7 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
     <div class="search-wrap">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
       <input id="search" type="text" placeholder="Buscar dulces, código..." autocomplete="off"/>
+      <button type="button" id="searchClear" aria-label="Borrar búsqueda">✕</button>
     </div>
     <button class="cart-btn" id="adminBtn" aria-label="Administrador" title="Administrador" style="margin-right:8px">🔒</button>
     <button class="cart-btn" id="cartBtn" aria-label="Ver carrito">
@@ -437,6 +447,8 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
   </div>
 </header>
 <div class="xmas-msg">🎄 ¡Feliz Navidad! Pide tus dulces para posadas 🎁</div>
+
+<div id="searchStatus" role="status" aria-live="polite"></div>
 
 <section class="hero">
   <div class="hero-card">
@@ -908,7 +920,7 @@ function renderPromosCat(){
   $('#promoSheetList').innerHTML = activas.map(detallePromoHTML).join('');
   if (!activas.length) cerrarPromosCat();
 }
-function abrirPromosCat(){ $('#promoSheet').classList.add('show'); $('#promoOverlay').classList.add('show'); }
+function abrirPromosCat(){ const sh = $('#promoSheet'); sh.scrollTop = 0; sh.classList.add('show'); $('#promoOverlay').classList.add('show'); }
 function cerrarPromosCat(){
   const sh = $('#promoSheet'), ov = $('#promoOverlay');
   if (sh) sh.classList.remove('show');
@@ -1041,8 +1053,26 @@ function mostrarMasGrid(){
   grid.insertAdjacentHTML('beforeend', html);
   gridMostradas = hasta;
 }
+/* Buscador: con texto se esconden hero y cuadritos (body.buscando) y los
+   resultados quedan luego luego bajo el buscador, con su conteo. */
+function actualizarBusquedaUI(total){
+  const q = state.q.trim();
+  document.body.classList.toggle('buscando', q !== '');
+  const clear = $('#searchClear');
+  if (clear) clear.classList.toggle('show', $('#search').value !== '');
+  const st = $('#searchStatus');
+  if (st) st.textContent = !q ? ''
+    : total === 0 ? 'No encontré productos para "' + q + '". Revisa el nombre e inténtalo otra vez.'
+    : total + (total === 1 ? ' producto' : ' productos') + ' para "' + q + '"';
+  const emptyH = $('#empty h3'), emptyP = $('#empty p');
+  if (emptyH && emptyP){
+    emptyH.textContent = q ? 'No encontré "' + q + '"' : 'No encontramos productos';
+    emptyP.textContent = q ? 'Revisa el nombre o toca la ✕ del buscador para ver todo el catálogo.' : 'Prueba con otra búsqueda o quita los filtros.';
+  }
+}
 function renderGrid(){
   const list = getFiltered();
+  actualizarBusquedaUI(list.length);
   $('#count').textContent = list.length + ' de ' + PRODUCTS.length + ' productos';
   const firma = gridFirmaActual();
   // Si el filtro no cambió (p. ej. llegó una actualización de Firebase),
@@ -1681,7 +1711,7 @@ function openDetail(id){
   const src = imgDe(p);
   const img = src ? '<img id="dImg" src="' + src + '" alt="' + esc(p.name) + '"/>' : '<div class="ph" id="dImg">' + esc((p.name||'?').trim().charAt(0).toUpperCase()) + '</div>';
   $('#detailSheet').innerHTML =
-    '<div class="d-img">' + img + '<button class="d-close" id="dClose">✕</button></div>'
+    '<button class="d-close" id="dClose" aria-label="Cerrar">✕</button><div class="d-img">' + img + '</div>'
     + '<div class="d-body"><h2>' + esc(p.name) + '</h2>'
     + '<div class="d-meta"><span>🏷️ ' + esc(p.category) + '</span>' + (pl ? '<span>📦 ' + esc(pl) + '</span>' : '') + (p.code ? '<span>Código: ' + esc(p.code) + '</span>' : '') + '</div>'
     + '<div class="d-price">' + fmt(p.price) + '</div>'
@@ -1706,9 +1736,27 @@ $('#detailModal').addEventListener('click', e => { if (e.target === e.currentTar
 
 /* ---------- Controles ---------- */
 let searchTimer;
+function aplicarBusqueda(valor){
+  const antes = state.q.trim() !== '', ahora = valor.trim() !== '';
+  state.q = valor;
+  // Al buscar se busca en TODO el catálogo: la categoría vuelve a Todo
+  // para que la búsqueda no salga vacía por la categoría escogida.
+  if (ahora && !antes){ state.cat = 'Todas'; buildChips(); }
+  renderGrid();
+  // Al empezar a buscar, la vista queda arriba: buscador y resultados a la vista.
+  if (ahora && !antes) window.scrollTo(0, 0);
+}
 $('#search').addEventListener('input', e => {
+  $('#searchClear').classList.toggle('show', e.target.value !== '');
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { state.q = e.target.value; renderGrid(); }, 160);
+  if (e.target.value.trim() === ''){ aplicarBusqueda(e.target.value); return; }
+  searchTimer = setTimeout(() => aplicarBusqueda(e.target.value), 160);
+});
+$('#searchClear').addEventListener('click', () => {
+  clearTimeout(searchTimer);
+  $('#search').value = '';
+  aplicarBusqueda('');
+  $('#search').focus();
 });
 $('#sort').addEventListener('change', e => { state.sort = e.target.value; renderGrid(); });
 $('#tglOut').addEventListener('click', e => { state.showOut = !state.showOut; e.currentTarget.classList.toggle('on', state.showOut); renderGrid(); });
