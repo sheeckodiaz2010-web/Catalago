@@ -546,7 +546,9 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
     <div class="admin-actions">
       <button class="admin-action-btn primary" id="adminAddBtn">+ Nuevo producto</button>
       <button class="admin-action-btn" id="adminCatsBtn">Categorías</button>
+      <button class="admin-action-btn" id="adminAutoCatBtn">🏷️ Categorizar productos</button>
     </div>
+    <div id="adminAutoCatStatus" style="display:none;font-size:13px;font-weight:700;color:#334155;padding:2px 2px 8px"></div>
     <div class="admin-toolbar2">
       <input type="search" id="adminSearch" placeholder="Buscar por nombre o código…"/>
       <div class="admin-tabs2">
@@ -672,6 +674,45 @@ const state = { q:'', cat:'Todas', sort:'destacados', showOut:false, onlyFavs:fa
 const byId = {};
 PRODUCTS.forEach(p => byId[p.id] = p);
 const imgDe = p => p.image;
+
+/* ---------- Categorización automática por nombre ---------- */
+const CATEGORIAS_DIGAR = ['Chocolates','Gomitas','Paletas','Caramelos','Chicles','Tamarindo y chile','Mazapán y bombón','Otros'];
+function _normNombre(s){
+  return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+}
+function categorizarPorNombre(nombre){
+  const n = _normNombre(nombre);
+  if (!n) return 'Otros';
+  const tiene = (...ps) => ps.some(p => p.test(n));
+  // No dulces
+  if (tiene(/encendedor/, /bolsa (platex|rollo)/, /green pack/, /^bolsa \d/)) return 'Otros';
+  // Tamarindo y chile (antes que Hershey/paleta: Mini Pelón Hershey, paleta mango chile ya trae categoría)
+  if (tiene(/pelon/, /skwinc/, /skwink/, /swinclote/, /pulparindo/, /tajin/, /vaso tam/, /rielito/,
+            /chamoy/, /salero/, /trueno (pulpito|huevito)/, /pica ?limon/, /limon 7 (chico|grande) bolsa/,
+            /tamarindo/)) return 'Tamarindo y chile';
+  // Mazapán y bombón (Minipal Payaso = malvavisco con chocolate, va aquí)
+  if (tiene(/mazapan/, /duvalin/, /bombon/, /malvavisco/, /yemita/, /minipal payaso/, /payaso/)) return 'Mazapán y bombón';
+  // Paletas
+  if (tiene(/\bpaleta\b/, /^pal[.\s]/, /tutsi/, /chupa/, /chuvita/, /lenwas/, /pintazul/, /mueca/,
+            /best pop/, /gummy/.test(n) ? /$^/ : /rebanadita/, /manzana rellena/, /vagabundo/, /sanditax/, /tarrito/,
+            /pina loca/, /mango chile/, /chiquitinas/, /foco maxiluz/, /mix ?fuego/, /tix tix/,
+            /manita/)) return 'Paletas';
+  // Chocolates
+  if (tiene(/snickers/, /milky ?way/, /carlos v/, /hershey/, /m&m/, /bubulubu/, /cremino/,
+            /\bnugs?\b/, /kinder/, /monedas choc/, /muibon/, /nucita/, /vitmonedas/, /\bchoco\b/)) return 'Chocolates';
+  // Chicles (Canels chicle; Icee/Discos de Canels son caramelo y caen abajo)
+  if (tiene(/\bchicle/, /vasichicle/, /orbit/, /trident/, /hubba/, /floreta/,
+            /canels/ && !/icee|discos/.test(n) ? /canels/ : /$^/)) return 'Chicles';
+  // Gomitas
+  if (tiene(/gummy/, /gumys/, /gomita/, /\bgoma\b/, /lombrices/, /\baros\b/, /gajito/, /\bgajo\b/,
+            /pica ?fresa/, /skittles/, /almita/, /dulcereza/, /jelly/, /gelatina/, /gelihuevo/,
+            /\bpele\b/, /hubin/, /lucky/, /tiburones/, /manguito/)) return 'Gomitas';
+  // Caramelos
+  if (tiene(/winis/, /\bdany\b/, /\bdamy\b/, /cachitos/, /tamborines/, /halls/, /mentos/, /totito/,
+            /icee/, /discos star/, /eucaliptol/, /acidalito/, /fresita/, /surt/, /trueno pop/,
+            /kurumiya/, /caramelo/, /bibi frutix/, /polvo soda/, /\bcar\b/)) return 'Caramelos';
+  return 'Otros';
+}
 try { localStorage.removeItem(LS_FOTO); } catch(e){}
 
 const fmt = n => '$' + Number(n||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -823,7 +864,9 @@ window.__refreshPromosFromFirebase = function(data){
 function buildChips(){
   const cats = {};
   PRODUCTS.forEach(p => cats[p.category] = (cats[p.category]||0)+1);
-  const names = ['Todas', ...Object.keys(cats).sort((a,b)=> cats[b]-cats[a] || a.localeCompare(b))];
+  const orden = CATEGORIAS_DIGAR.filter(c => cats[c]);
+  const resto = Object.keys(cats).filter(c => !CATEGORIAS_DIGAR.includes(c)).sort((a,b)=> cats[b]-cats[a] || a.localeCompare(b));
+  const names = ['Todas', ...orden, ...resto];
   chipsEl.innerHTML = names.map(n =>
     '<button class="chip' + (n===state.cat?' active':'') + '" data-cat="' + esc(n) + '">' + esc(n) + '<b>' + (n==='Todas'?PRODUCTS.length:cats[n]) + '</b></button>'
   ).join('');
@@ -1146,7 +1189,7 @@ let adminPendingId = null;
 let adminTab = 'active';
 let adminQuery = '';
 function getCategories(){
-  const set = new Set(['General']);
+  const set = new Set(['General', ...CATEGORIAS_DIGAR]);
   try { (JSON.parse(localStorage.getItem('digar_extra_cats') || '[]')||[]).forEach(c=>set.add(c)); } catch(e){}
   PRODUCTS.forEach(p => { if (p.category) set.add(p.category); });
   return [...set].sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'}));
@@ -1392,6 +1435,7 @@ document.getElementById('editSaveBtn').addEventListener('click', async () => {
     if (file){
       img = await comprimirFotoFile(file);
     }
+    if (!cat || cat === 'General') cat = categorizarPorNombre(name);
     pr.name=name; pr.code=code; pr.price=parseFloat(priceVal); pr.pieces=pieces; pr.category=cat; pr.image=img;
     closeEditProduct(); renderAdminGrid(); renderGrid();
     if (window.__saveProductToFirebase) await window.__saveProductToFirebase(pr);
@@ -1413,6 +1457,7 @@ document.getElementById('addSaveBtn').addEventListener('click', async () => {
   errEl.textContent = 'Guardando…';
   try {
     const img = await comprimirFotoFile(file);
+    if (!cat || cat === 'General') cat = categorizarPorNombre(name);
     const newP = { id: Date.now().toString(), name, code, price: parseFloat(priceVal), pieces, category: cat, image: img, outOfStock: false, sold: 0 };
     PRODUCTS.unshift(newP); byId[newP.id]=newP;
     closeAddProduct(); renderAdminGrid(); renderGrid();
@@ -1434,6 +1479,45 @@ document.getElementById('newCatBtn').addEventListener('click', () => {
     localStorage.setItem('digar_extra_cats', JSON.stringify(extra));
   } catch(e){}
   inp.value=''; renderCatsList(); toast('Categoría agregada: ' + n);
+});
+/* ---------- Categorizar productos (una vez, con resumen y progreso) ---------- */
+let autoCatCorriendo = false, autoCatDetener = false;
+document.getElementById('adminAutoCatBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('adminAutoCatBtn');
+  const status = document.getElementById('adminAutoCatStatus');
+  if (autoCatCorriendo){ autoCatDetener = true; btn.textContent = 'Deteniendo…'; return; }
+  if (!adminLoggedIn){ openAdminLogin(); return; }
+  const prods = PRODUCTS.filter(p => p.id && p.id !== 'catalogConfig' && p.id !== 'promociones');
+  const plan = prods.map(p => ({ p, nueva: categorizarPorNombre(p.name) }));
+  const conteo = {};
+  plan.forEach(x => conteo[x.nueva] = (conteo[x.nueva]||0)+1);
+  const cambios = plan.filter(x => (x.p.category || 'General') !== x.nueva);
+  const resumen = CATEGORIAS_DIGAR.filter(c => conteo[c]).map(c => '• ' + c + ': ' + conteo[c]).join('\n');
+  if (!cambios.length){ toast('Todos los productos ya están categorizados'); return; }
+  if (!confirm('Así quedarían tus ' + prods.length + ' productos:\n\n' + resumen + '\n\nSe actualizan ' + cambios.length + ' producto(s). Solo cambia la categoría; precios, fotos y stock no se tocan.\n\n¿Aplicar?')) return;
+  if (!window.__saveCategoryToFirebase){ toast('Firebase aún no carga, espera unos segundos'); return; }
+  autoCatCorriendo = true; autoCatDetener = false;
+  btn.textContent = '⏹ Detener';
+  status.style.display = 'block';
+  let ok = 0, fallos = 0;
+  for (let i = 0; i < cambios.length; i++){
+    if (autoCatDetener) break;
+    const { p, nueva } = cambios[i];
+    status.textContent = 'Categorizando ' + (i+1) + ' de ' + cambios.length + ': ' + p.name;
+    try {
+      await window.__saveCategoryToFirebase(p.id, nueva);
+      p.category = nueva; ok++;
+    } catch(e){ fallos++; console.warn('[DIGAR] No se pudo categorizar', p.name, e); }
+    if ((i+1) % 10 === 0) await new Promise(r => setTimeout(r, 250));
+  }
+  autoCatCorriendo = false;
+  btn.textContent = '🏷️ Categorizar productos';
+  const restantes = cambios.length - ok - fallos;
+  status.textContent = autoCatDetener
+    ? 'Detenido: ' + ok + ' categorizado(s). Toca otra vez "Categorizar productos" para seguir con los ' + restantes + ' que faltan.'
+    : 'Listo: ' + ok + ' producto(s) categorizado(s)' + (fallos ? ', ' + fallos + ' con error (toca otra vez para reintentar)' : '') + '.';
+  buildChips(); renderGrid(); renderAdminGrid();
+  toast(autoCatDetener ? 'Categorización detenida' : 'Productos categorizados 🏷️');
 });
 /* Overlay cierra checkout/admin también */
 const _origOverlay = document.getElementById('overlay');
@@ -1511,7 +1595,7 @@ if ('serviceWorker' in navigator) {
 </script>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, updateDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 const firebaseConfig = {
   apiKey: 'AIzaSyBW2CuE6HcgqMoIccoUo8UBrYfPkW4scD8',
@@ -1581,6 +1665,11 @@ window.__saveProductToFirebase = async function(p) {
     await setDoc(doc(db, 'productos', productDocId(product.id)), product);
     console.log('[DIGAR] Guardado en Firebase:', product.name);
   } catch(e) { console.error(e); alert('No se pudo guardar en Firebase: ' + (e.message || e)); }
+};
+window.__saveCategoryToFirebase = async function(id, category) {
+  if (!auth.currentUser) throw new Error('Inicia sesión como administrador.');
+  // Solo el campo category: precios, fotos y stock no se tocan.
+  await updateDoc(doc(db, 'productos', productDocId(id)), { category: String(category) });
 };
 window.__deleteProductFromFirebase = async function(id) {
   try {
