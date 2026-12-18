@@ -157,6 +157,12 @@ main{max-width:1200px;margin:0 auto;padding:16px;display:grid;grid-template-colu
 .p-meta{font-size:12px;color:var(--gray);font-weight:500}
 .p-price{font-size:19px;font-weight:800;color:var(--accent-dark);margin-top:4px}
 .p-price small{font-size:12px;font-weight:600;color:var(--gray)}
+/* Venta por paquete (Snickers/Milky Way/M&M's x6, Carlos V x27) */
+.pack-pill{display:inline-block;background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;font-size:11.5px;font-weight:900;border-radius:999px;padding:2px 9px;width:fit-content}
+.p-price-old{font-size:13.5px;font-weight:700;color:#94a3b8;text-decoration:line-through;margin-right:6px}
+.p-per{font-size:11.5px;color:var(--gray);font-weight:600}
+.d-price-old{font-size:17px;font-weight:700;color:#94a3b8;text-decoration:line-through;margin-right:8px}
+.b-pack{font-size:11px;font-weight:900;color:#92400e;background:#fef3c7;border:1px solid #f59e0b;border-radius:999px;padding:1px 7px;width:fit-content;margin-top:3px}
 .card-foot{margin-top:auto;padding-top:8px}
 .add-btn{width:100%;height:40px;border-radius:12px;background:var(--accent);color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,transform .15s}
 .add-btn:hover{background:var(--accent-dark)}
@@ -871,6 +877,68 @@ function promoDeProducto(p){
   if (!code) return null;
   return promosActivasCat().find(pr => (pr.productos || []).some(x => String(x.sku || '').trim().toUpperCase() === code)) || null;
 }
+/* ---------- Venta por paquete (solo catálogo; en el POS sigue por pieza) ----------
+   Snickers, Milky Way y M&M's se venden por paquete de 6; Carlos V por 27.
+   Se identifica por código (el mismo que liga la promo publicada) y, de
+   respaldo, por nombre exacto, por si el POS recrea el producto.
+   El precio normal tachado = precio por pieza sincronizado x piezas.
+   El precio del paquete sale del nivel de la promo publicada que coincide
+   con el tamaño del paquete (6x$93, 27x$216); si no hay nivel de ese
+   tamaño (la promo de M&M's es 8x$120), se usa el precio configurado. */
+const PAQUETES_POR_CODIGO = {
+  'D-0152': {pz:6,  corto:'Snickers',        precio:93},
+  'D-0151': {pz:6,  corto:'Snickers',        precio:93},
+  'D-0150': {pz:6,  corto:'Milky Way',       precio:93},
+  'D-0010': {pz:6,  corto:"M&M's Peanut",    precio:93},
+  'D-0029': {pz:6,  corto:"M&M's Chocolate", precio:93},
+  'D-0069': {pz:27, corto:'Carlos V',        precio:216}
+};
+const PAQUETES_POR_NOMBRE = {
+  'snickers 6pz': PAQUETES_POR_CODIGO['D-0152'],
+  'milky way 6pz': PAQUETES_POR_CODIGO['D-0150'],
+  'm&m penaut 37.5': PAQUETES_POR_CODIGO['D-0010'],
+  'm&m peanut 37.5': PAQUETES_POR_CODIGO['D-0010'],
+  'm&m chocolate 37.5': PAQUETES_POR_CODIGO['D-0029'],
+  'm&m milk 37.5 gr': PAQUETES_POR_CODIGO['D-0029'],
+  'choco carlos v': PAQUETES_POR_CODIGO['D-0069']
+};
+function paqueteDe(p){
+  if (!p) return null;
+  const cfg = PAQUETES_POR_CODIGO[String(p.code || '').trim().toUpperCase()]
+    || PAQUETES_POR_NOMBRE[_normNombre(p.name)];
+  if (!cfg) return null;
+  let precio = cfg.precio;
+  const pr = promoDeProducto(p);
+  if (pr){
+    const nivel = (pr.tiers || []).find(t => Number(t.q) === cfg.pz);
+    if (nivel && Number(nivel.p) > 0) precio = Number(nivel.p);
+  }
+  return {
+    pz: cfg.pz,
+    corto: cfg.corto,
+    nombre: cfg.corto + ' paquete ' + cfg.pz + ' pz',
+    precio: precio,
+    normal: (Number(p.price) || 0) * cfg.pz
+  };
+}
+/* Precio y nombre con los que se vende en el catálogo: si es de paquete,
+   la cantidad del carrito son paquetes y el precio ya trae el descuento
+   de la promo, así que la promo no se vuelve a aplicar encima. */
+function precioVenta(p){ const pk = paqueteDe(p); return pk ? pk.precio : (Number(p.price) || 0); }
+function nombreVenta(p){ const pk = paqueteDe(p); return pk ? pk.nombre : p.name; }
+function lineaPedido(p, q){
+  const pk = paqueteDe(p);
+  if (pk) return q + (q === 1 ? ' paquete ' : ' paquetes ') + pk.corto + ' (' + pk.pz + ' pz)';
+  return q + ' × ' + p.name;
+}
+function precioHTML(p, clasePrecio, claseOld){
+  const pk = paqueteDe(p);
+  if (!pk) return '<div class="' + clasePrecio + '">' + fmt(p.price) + '</div>';
+  const tachado = pk.normal > pk.precio
+    ? '<span class="' + claseOld + '">' + fmt(pk.normal) + '</span>' : '';
+  return '<div class="' + clasePrecio + '">' + tachado + fmt(pk.precio) + '</div>'
+    + '<div class="p-per">' + fmt(pk.precio / pk.pz) + ' la pieza · se vende por paquete</div>';
+}
 function etiquetaPromo(pr){
   const t = [...(pr.tiers || [])].sort((a,b) => a.q - b.q)[0];
   if (!t) return 'PROMO';
@@ -968,11 +1036,11 @@ function getFiltered(){
     if (!state.showOut && p.outOfStock) return false;
     if (state.cat !== 'Todas' && (p.category || 'General') !== state.cat) return false;
     if (state.onlyFavs && !favs.has(p.id)) return false;
-    if (q && !(p.name.toLowerCase().includes(q) || (p.code||'').toLowerCase().includes(q))) return false;
+    if (q && !(p.name.toLowerCase().includes(q) || nombreVenta(p).toLowerCase().includes(q) || (p.code||'').toLowerCase().includes(q))) return false;
     return true;
   });
-  if (state.sort === 'precio-asc') list.sort((a,b)=> a.price-b.price);
-  else if (state.sort === 'precio-desc') list.sort((a,b)=> b.price-a.price);
+  if (state.sort === 'precio-asc') list.sort((a,b)=> precioVenta(a)-precioVenta(b));
+  else if (state.sort === 'precio-desc') list.sort((a,b)=> precioVenta(b)-precioVenta(a));
   else if (state.sort === 'nombre') list.sort((a,b)=> a.name.localeCompare(b.name,'es'));
   else list.sort((a,b)=> (a.outOfStock-b.outOfStock) || (b.sold-a.sold) || a.name.localeCompare(b.name,'es'));
   return list;
@@ -983,10 +1051,12 @@ function renderBest(){
   const top = PRODUCTS.filter(p => !p.outOfStock && (p.sold||0) > 0).sort((a,b)=> b.sold-a.sold).slice(0,10);
   $('#bestRow').innerHTML = top.map((p,i) => {
     const img = imgDe(p) ? '<img src="' + imgDe(p) + '" alt="' + esc(p.name) + '" loading="lazy"/>' : '<div class="ph">' + esc((p.name||'?').trim().charAt(0).toUpperCase()) + '</div>';
-    const prB = promoDeProducto(p);
+    const pkB = paqueteDe(p);
+    const prB = pkB ? null : promoDeProducto(p);
     return '<div class="b-card" data-detail="' + p.id + '"><div class="b-img">' + img + '<span class="rank">' + (i+1) + '</span>' + (prB ? '<span class="badge-promo-b" data-promo-open>' + esc(etiquetaPromo(prB)) + '</span>' : '') + '</div>'
-      + '<div class="b-body"><div class="b-name">' + esc(p.name) + '</div>'
-      + '<div class="b-price">' + fmt(p.price) + '</div>'
+      + '<div class="b-body"><div class="b-name">' + esc(nombreVenta(p)) + '</div>'
+      + (pkB ? '<div class="b-pack">📦 Paquete de ' + pkB.pz + '</div>' : '')
+      + '<div class="b-price">' + (pkB && pkB.normal > pkB.precio ? '<span class="p-price-old">' + fmt(pkB.normal) + '</span>' : '') + fmt(precioVenta(p)) + '</div>'
       + '<button class="b-add" data-add="' + p.id + '">Agregar</button></div></div>';
   }).join('');
   const hide = state.q.trim() !== '' || state.cat !== 'Todas' || state.onlyFavs;
@@ -1002,7 +1072,8 @@ $('#bestRow').addEventListener('click', e => {
 /* ---------- Tarjetas ---------- */
 function cardHTML(p, i){
   const qty = cart[p.id] || 0;
-  const pl = piecesLabel(p.pieces);
+  const pk = paqueteDe(p);
+  const pl = pk ? '' : piecesLabel(p.pieces);
   const src = imgDe(p);
   const img = src ? '<img src="' + src + '" alt="' + esc(p.name) + '" loading="lazy" decoding="async"/>' : '<div class="ph">' + esc((p.name||'?').trim().charAt(0).toUpperCase()) + '</div>';
   const foot = p.outOfStock
@@ -1011,7 +1082,7 @@ function cardHTML(p, i){
       ? '<div class="stepper"><button data-dec="' + p.id + '" aria-label="Quitar uno">−</button><b>' + qty + '</b><button data-inc="' + p.id + '" aria-label="Agregar uno">+</button></div>'
       : '<button class="add-btn" data-add="' + p.id + '">Agregar al carrito</button>');
   const topRank = (p.sold||0) >= 50 && !p.outOfStock ? '<span class="badge-top">★ Más vendido</span>' : '';
-  const prPromo = !p.outOfStock ? promoDeProducto(p) : null;
+  const prPromo = (!p.outOfStock && !pk) ? promoDeProducto(p) : null;
   const promoBadge = prPromo ? '<span class="badge-promo" data-promo-open>' + esc(etiquetaPromo(prPromo)) + '</span>' : '';
   return '<article class="card' + (p.outOfStock?' out':'') + '" style="animation-delay:' + Math.min(i*35, 400) + 'ms">'
     + '<div class="img-wrap" data-detail="' + p.id + '">' + img
@@ -1020,10 +1091,11 @@ function cardHTML(p, i){
     + '<button class="fav-btn' + (favs.has(p.id)?' on':'') + '" data-fav="' + p.id + '" aria-label="Favorito"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg></button>'
     + '</div>'
     + '<div class="card-body">'
-    + '<div class="p-name" data-detail="' + p.id + '">' + esc(p.name) + '</div>'
+    + '<div class="p-name" data-detail="' + p.id + '">' + esc(nombreVenta(p)) + '</div>'
+    + (pk ? '<span class="pack-pill">📦 Paquete de ' + pk.pz + '</span>' : '')
     + (pl ? '<div class="p-meta">' + esc(pl) + '</div>' : '')
     + (p.code ? '<div class="p-meta">Código: ' + esc(p.code) + '</div>' : '')
-    + '<div class="p-price">' + fmt(p.price) + '</div>'
+    + precioHTML(p, 'p-price', 'p-price-old')
     + '<div class="card-foot">' + foot + '</div>'
     + '</div></article>';
 }
@@ -1105,7 +1177,7 @@ grid.addEventListener('click', e => {
 /* ---------- Carrito ---------- */
 function cartTotals(){
   let n = 0, t = 0;
-  for (const id in cart){ const p = byId[id]; if(!p) continue; n += cart[id]; t += cart[id]*p.price; }
+  for (const id in cart){ const p = byId[id]; if(!p) continue; n += cart[id]; t += cart[id]*precioVenta(p); }
   return {n, t};
 }
 function footHTMLFor(p){
@@ -1134,7 +1206,7 @@ function refreshFavBtn(id){
 }
 function addToCart(id, qty){
   cart[id] = (cart[id]||0) + qty; saveCart();
-  const p = byId[id]; toast('Agregado: ' + (p ? p.name : ''));
+  const p = byId[id]; toast('Agregado: ' + (p ? nombreVenta(p) : ''));
   refreshCardFoot(id); updateCartUI();
 }
 function setQty(id, qty){
@@ -1161,11 +1233,12 @@ function renderCartItems(){
   $('#cartFoot').style.display = ids.length ? 'block' : 'none';
   box.innerHTML = ids.map(id => {
     const p = byId[id], q = cart[id];
+    const pk = paqueteDe(p);
     const src = imgDe(p);
     const thumb = src ? '<img src="' + src + '" alt=""/>' : '<div class="ph">' + esc((p.name||'?').trim().charAt(0).toUpperCase()) + '</div>';
     return '<div class="c-item">' + thumb
-      + '<div class="c-mid"><b>' + esc(p.name) + '</b><span>' + fmt(p.price) + ' c/u</span></div>'
-      + '<div class="c-right"><b>' + fmt(p.price*q) + '</b>'
+      + '<div class="c-mid"><b>' + esc(nombreVenta(p)) + '</b><span>' + fmt(precioVenta(p)) + (pk ? ' / paquete' : ' c/u') + '</span></div>'
+      + '<div class="c-right"><b>' + fmt(precioVenta(p)*q) + '</b>'
       + '<div class="mini-step"><button data-cdec="' + id + '">−</button><b>' + q + '</b><button data-cinc="' + id + '">+</button></div></div></div>';
   }).join('');
   $('#cartTotal').textContent = fmt(cartTotals().t);
@@ -1283,7 +1356,7 @@ function openCheckout(){
   const summary = document.getElementById('coSummary');
   summary.innerHTML = ids.map(id => {
     const pr = byId[id];
-    return '<div class="co-line"><span>' + cart[id] + ' x ' + esc(pr.name) + '</span><span>' + fmt(pr.price*cart[id]) + '</span></div>';
+    return '<div class="co-line"><span>' + esc(lineaPedido(pr, cart[id])) + '</span><span>' + fmt(precioVenta(pr)*cart[id]) + '</span></div>';
   }).join('') + '<div class="co-line" style="font-weight:800;border-top:1px solid #e2e8f0;margin-top:6px;padding-top:8px"><span>Total</span><span>' + fmt(t) + '</span></div>';
   document.getElementById('coTotal').textContent = fmt(t);
   const c = loadCliente();
@@ -1340,7 +1413,7 @@ function sendOrderWhatsApp(){
   const pedido = 'DG-' + Date.now().toString(36).toUpperCase();
   const lines = ids.map(id => {
     const pr = byId[id];
-    return cart[id] + ' × ' + pr.name + (pr.code ? ' (' + pr.code + ')' : '') + ' — ' + fmt(pr.price*cart[id]);
+    return lineaPedido(pr, cart[id]) + (pr.code ? ' (' + pr.code + ')' : '') + ' — ' + fmt(precioVenta(pr)*cart[id]);
   });
   const mensaje = ['🛒 DIGAR — NUEVO PEDIDO','Pedido: ' + pedido,'','DATOS DEL CLIENTE','Nombre: ' + nombre,'Negocio: ' + negocio,'Teléfono: +52 ' + tel,'Ciudad: ' + localidad,'Colonia: ' + colonia,'','ENTREGA','Fecha solicitada: ' + fecha,'','FORMA DE PAGO',pagoEl.value,'','PRODUCTOS', ...lines, '','TOTAL: ' + fmt(t),'','Fecha sujeta a confirmación.'].join('\n');
   try { localStorage.setItem('digar_cliente', JSON.stringify({nombre,negocio,tel,localidad,colonia,pago:pagoEl.value})); } catch(e){}
@@ -1707,18 +1780,19 @@ function procesarFoto(file, cb){
 function openDetail(id){
   const p = byId[id]; if(!p) return;
   detailId = id; detailQty = 1;
-  const pl = piecesLabel(p.pieces);
+  const pk = paqueteDe(p);
+  const pl = pk ? 'Paquete de ' + pk.pz + ' piezas' : piecesLabel(p.pieces);
   const src = imgDe(p);
   const img = src ? '<img id="dImg" src="' + src + '" alt="' + esc(p.name) + '"/>' : '<div class="ph" id="dImg">' + esc((p.name||'?').trim().charAt(0).toUpperCase()) + '</div>';
   $('#detailSheet').innerHTML =
     '<button class="d-close" id="dClose" aria-label="Cerrar">✕</button><div class="d-img">' + img + '</div>'
-    + '<div class="d-body"><h2>' + esc(p.name) + '</h2>'
+    + '<div class="d-body"><h2>' + esc(nombreVenta(p)) + '</h2>'
     + '<div class="d-meta"><span>🏷️ ' + esc(p.category) + '</span>' + (pl ? '<span>📦 ' + esc(pl) + '</span>' : '') + (p.code ? '<span>Código: ' + esc(p.code) + '</span>' : '') + '</div>'
-    + '<div class="d-price">' + fmt(p.price) + '</div>'
+    + precioHTML(p, 'd-price', 'd-price-old')
     + '<div class="d-stock ' + (p.outOfStock?'no':'ok') + '">' + (p.outOfStock ? 'Agotado por el momento' : 'Disponible') + '</div>'
     + '<div class="d-actions">'
     + (p.outOfStock ? '' : '<div class="stepper d-step" style="width:130px"><button id="dDec">−</button><b id="dQty">1</b><button id="dInc">+</button></div>')
-    + '<button class="d-add" id="dAdd"' + (p.outOfStock ? ' disabled' : '') + '>' + (p.outOfStock ? 'Agotado' : 'Agregar al carrito') + '</button>'
+    + '<button class="d-add" id="dAdd"' + (p.outOfStock ? ' disabled' : '') + '>' + (p.outOfStock ? 'Agotado' : (pk ? 'Agregar paquete' : 'Agregar al carrito')) + '</button>'
     + '</div>'
     + '</div>';
   $('#detailModal').classList.add('show'); $('#overlay').classList.add('show');
