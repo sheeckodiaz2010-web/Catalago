@@ -411,6 +411,21 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
 #catalogLoader.error .catalog-loader-retry{display:inline-flex}
 @media(prefers-reduced-motion:reduce){.catalog-loader-gear,.catalog-loader-bar{animation:none}#catalogLoader{transition:none}}
 
+
+/* Registro de clientes + saludo (2026-12-22) */
+#saludoCliente{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;background:#ecfdf5;color:#065f46;font-size:20px;font-weight:800;padding:10px 14px;text-align:center}
+#saludoCliente[hidden]{display:none}
+#saludoCliente button{background:#fff;color:#047857;border:1.5px solid #6ee7b7;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:800;cursor:pointer}
+#registerModal{position:fixed;inset:0;z-index:1250;display:none}
+#registerModal.show{display:block}
+.reg-aviso{background:#ecfdf5;border:1.5px solid #6ee7b7;color:#065f46;border-radius:12px;padding:12px;font-size:15px;font-weight:700;line-height:1.35}
+.co-registrado{display:none;align-items:center;justify-content:space-between;gap:10px;background:#ecfdf5;border:1.5px solid #6ee7b7;color:#065f46;border-radius:12px;padding:11px 12px;font-size:14px;font-weight:800;margin-top:10px}
+.co-registrado.show{display:flex}
+.co-registrado button{background:#fff;color:#047857;border:1.5px solid #6ee7b7;border-radius:999px;padding:7px 11px;font-weight:800;cursor:pointer;white-space:nowrap}
+.admin-tab[data-tab="clientes"].active{background:#047857;border-color:#047857;color:#fff}
+.cliente-emoji{width:56px;height:56px;display:flex;align-items:center;justify-content:center;font-size:30px;background:#ecfdf5;border:1.5px solid #a7f3d0;border-radius:12px;flex-shrink:0}
+#actualizandoAviso{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:88;background:#0f172a;color:#fff;border-radius:999px;padding:10px 16px;font-size:14px;font-weight:800;box-shadow:0 10px 24px rgba(0,0,0,.28);white-space:nowrap;max-width:94vw}
+#actualizandoAviso[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -453,6 +468,8 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
   </div>
 </header>
 <div class="xmas-msg">🎄 ¡Feliz Navidad! Pide tus dulces para posadas 🎁</div>
+<div id="saludoCliente" hidden><span>👋 Hola, <span id="saludoNombre"></span></span><button type="button" id="saludoEditar">✏️ Mis datos</button></div>
+<div id="actualizandoAviso" hidden>🔄 Actualizando precios y fotos…</div>
 
 <div id="searchStatus" role="status" aria-live="polite"></div>
 
@@ -462,6 +479,7 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
     <p>Dulces y más para tu negocio. Elige tus productos, arma tu pedido y envíalo por WhatsApp. Te confirmamos disponibilidad al momento.</p>
     <div class="hero-btns">
       <button class="btn btn-green" id="heroVer">Ver productos</button>
+      <button class="btn btn-ghost" id="heroRegistro">📝 Regístrate una vez</button>
     </div>
   </div>
 </section>
@@ -550,10 +568,41 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
 </div>
 
 
+
+<div id="registerModal" aria-label="Registro de cliente">
+  <div class="co-sheet">
+    <div class="co-head2"><h2>📝 Regístrate una vez</h2><button class="co-x" id="regClose" aria-label="Cerrar">✕</button></div>
+    <div class="co-body2">
+      <div class="reg-aviso">Guarda tus datos una sola vez y en cada pedido ya saldrán puestos. 👍</div>
+      <label class="co-l" for="regNegocio">🏪 Nombre del negocio</label>
+      <input id="regNegocio" type="text" placeholder="Ej. Abarrotes La Esquina" autocomplete="organization"/>
+      <label class="co-l" for="regNombre">🙋 Tu nombre</label>
+      <input id="regNombre" type="text" placeholder="Ej. Sergio" autocomplete="name"/>
+      <label class="co-l" for="regTel">📱 Tu WhatsApp</label>
+      <div class="co-phone"><span>🇲🇽 +52</span><input id="regTel" type="tel" inputmode="numeric" maxlength="14" placeholder="10 dígitos" autocomplete="tel-national"/></div>
+      <label class="co-l">📍 ¿En qué ciudad estás?</label>
+      <div class="co-city-grid" id="regCityGrid">
+        <button type="button" class="co-city" data-ciudad="Sabinas">Sabinas</button>
+        <button type="button" class="co-city" data-ciudad="Rosita">Rosita</button>
+        <button type="button" class="co-city" data-ciudad="Múzquiz">Múzquiz</button>
+        <button type="button" class="co-city" data-ciudad="Palau">Palau</button>
+        <button type="button" class="co-city" data-ciudad="Agujita">Agujita</button>
+        <button type="button" class="co-city" data-ciudad="Cloete">Cloete</button>
+      </div>
+      <input id="regCiudad" type="hidden" value=""/>
+      <label class="co-l" for="regDireccion">🏠 Colonia / dirección (opcional)</label>
+      <input id="regDireccion" type="text" placeholder="Colonia o referencia" autocomplete="address-level3"/>
+      <button class="co-submit" id="regSubmit">✅ Guardar mis datos</button>
+      <div class="co-error" id="regError"></div>
+    </div>
+  </div>
+</div>
+
 <div id="checkoutModal" aria-label="Finalizar pedido">
   <div class="co-sheet">
     <div class="co-head2"><h2>Finalizar pedido</h2><button class="co-x" id="coClose" aria-label="Cerrar">✕</button></div>
     <div class="co-summary" id="coSummary"></div>
+    <div class="co-registrado" id="coRegistrado"><span>✅ Tus datos ya están puestos</span><button type="button" id="coCambiarDatos">✏️ Cambiar</button></div>
     <div class="co-body2">
       <h3>Contacto</h3>
       <label class="co-l" for="coNombre">Nombre de la persona</label>
@@ -574,8 +623,8 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
       </div>
       <input id="coLocalidad" type="hidden" value=""/>
       <input id="coLocalidadOtra" type="text" placeholder="Escribe tu ciudad" autocomplete="address-level2" style="display:none;margin-top:8px"/>
-      <label class="co-l" for="coColonia">Colonia</label>
-      <input id="coColonia" type="text" placeholder="Colonia donde está tu negocio" autocomplete="address-level3"/>
+      <label class="co-l" for="coColonia">Colonia / dirección (opcional)</label>
+      <input id="coColonia" type="text" placeholder="Colonia o referencia de tu negocio" autocomplete="address-level3"/>
       <h3>🚚 Fecha de entrega</h3>
       <div class="digar-ruta-aviso" id="digarRutaAviso">📍 Escoge tu ciudad y te digo qué día te entrego 🚚</div>
       <div class="digar-date-grid" id="digarDateGrid"></div>
@@ -624,12 +673,13 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
     </div>
     <div id="adminAutoCatStatus" style="display:none;font-size:13px;font-weight:700;color:#334155;padding:2px 2px 8px"></div>
     <div class="admin-toolbar2">
-      <input type="search" id="adminSearch" placeholder="Buscar por nombre o código…"/>
+      <input type="search" id="adminSearch" placeholder="Buscar producto, cliente o ciudad…"/>
       <div class="admin-tabs2">
         <button class="admin-tab active" data-tab="active">Activos</button>
         <button class="admin-tab" data-tab="stock">Inactivos</button>
         <button class="admin-tab" data-tab="nofoto">Sin foto</button>
         <button class="admin-tab" data-tab="all">Todos</button>
+        <button class="admin-tab" data-tab="clientes">👥 Clientes</button>
       </div>
     </div>
     <div class="admin-list2" id="adminGrid"></div>
@@ -1348,6 +1398,100 @@ document.getElementById('coLocalidadOtra').addEventListener('input', renderDates
 function loadCliente(){
   try { return JSON.parse(localStorage.getItem('digar_cliente') || '{}') || {}; } catch(e){ return {}; }
 }
+function primerNombre(n){ return String(n||'').trim().split(/\s+/)[0] || ''; }
+function actualizarSaludo(){
+  const c = loadCliente();
+  const bar = document.getElementById('saludoCliente');
+  const nom = document.getElementById('saludoNombre');
+  const btn = document.getElementById('heroRegistro');
+  if (!bar || !nom) return;
+  if (c.nombre){
+    nom.textContent = primerNombre(c.nombre);
+    bar.hidden = false;
+    if (btn) btn.textContent = '✅ Ya estás registrado';
+  } else {
+    bar.hidden = true;
+    if (btn) btn.textContent = '📝 Regístrate una vez';
+  }
+}
+function guardarClienteLocal(c){
+  try { localStorage.setItem('digar_cliente', JSON.stringify(c)); } catch(e){}
+  actualizarSaludo();
+}
+function sincronizarCliente(c){
+  const guardarPendiente = () => { try { localStorage.setItem('digar_cliente_pendiente','1'); } catch(e){} };
+  if (!window.__saveClienteToFirebase){ guardarPendiente(); return; }
+  Promise.resolve(window.__saveClienteToFirebase(c)).then(() => {
+    try { localStorage.removeItem('digar_cliente_pendiente'); } catch(e){}
+  }).catch(() => guardarPendiente());
+}
+function escogerCiudadRegistro(ciudad){
+  document.getElementById('regCiudad').value = ciudad;
+  document.querySelectorAll('#regCityGrid .co-city').forEach(b => b.classList.toggle('active', b.dataset.ciudad === ciudad));
+}
+document.querySelectorAll('#regCityGrid .co-city').forEach(b => {
+  b.addEventListener('click', () => escogerCiudadRegistro(b.dataset.ciudad));
+});
+function openRegister(){
+  const c = loadCliente();
+  document.getElementById('regNegocio').value = c.negocio || '';
+  document.getElementById('regNombre').value = c.nombre || '';
+  document.getElementById('regTel').value = c.tel || '';
+  document.getElementById('regDireccion').value = c.direccion || c.colonia || '';
+  document.getElementById('regError').textContent = '';
+  if (c.localidad) escogerCiudadRegistro(c.localidad);
+  document.getElementById('registerModal').classList.add('show');
+  document.getElementById('overlay').classList.add('show');
+}
+function closeRegister(){
+  document.getElementById('registerModal').classList.remove('show');
+  if (!document.getElementById('checkoutModal').classList.contains('show')) document.getElementById('overlay').classList.remove('show');
+}
+function guardarRegistro(){
+  const err = document.getElementById('regError');
+  const negocio = document.getElementById('regNegocio').value.trim();
+  const nombre = document.getElementById('regNombre').value.trim();
+  let tel = document.getElementById('regTel').value.replace(/\D/g,'');
+  if (tel.length === 12 && tel.startsWith('52')) tel = tel.slice(2);
+  const localidad = document.getElementById('regCiudad').value;
+  const direccion = document.getElementById('regDireccion').value.trim();
+  const faltan = [];
+  if (!negocio) faltan.push('negocio');
+  if (!nombre) faltan.push('tu nombre');
+  if (tel.length !== 10) faltan.push('WhatsApp de 10 dígitos');
+  if (!localidad) faltan.push('ciudad');
+  if (faltan.length){ err.textContent = 'Completa: ' + faltan.join(', ') + '.'; return; }
+  const anterior = loadCliente();
+  const cliente = Object.assign({}, anterior, {nombre, negocio, tel, localidad, colonia: direccion, direccion, registrado: anterior.registrado || Date.now()});
+  guardarClienteLocal(cliente);
+  sincronizarCliente(cliente);
+  closeRegister();
+  toast('✅ Listo, ' + primerNombre(nombre) + '. Tus datos quedaron guardados');
+  if (document.getElementById('checkoutModal').classList.contains('show')) prellenarCheckout(cliente);
+}
+document.getElementById('heroRegistro').addEventListener('click', openRegister);
+document.getElementById('saludoEditar').addEventListener('click', openRegister);
+document.getElementById('regClose').addEventListener('click', closeRegister);
+document.getElementById('regSubmit').addEventListener('click', guardarRegistro);
+function prellenarCheckout(c){
+  c = c || loadCliente();
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+  setVal('coNombre', c.nombre);
+  setVal('coNegocio', c.negocio);
+  setVal('coTel', c.tel);
+  if (c.localidad){
+    const chip = Array.from(document.querySelectorAll('#coCityGrid .co-city')).find(b => b.dataset.ciudad === c.localidad);
+    if (chip) escogerCiudad(c.localidad);
+    else { document.getElementById('coLocalidadOtra').value = c.localidad; escogerCiudad('Otra'); }
+  }
+  setVal('coColonia', c.direccion || c.colonia);
+  if (c.pago){
+    const r = Array.from(document.querySelectorAll('input[name="coPago"]')).find(x => x.value === c.pago);
+    if (r) r.checked = true;
+  }
+  const banner = document.getElementById('coRegistrado');
+  if (banner) banner.classList.toggle('show', !!(c.nombre && c.tel));
+}
 function openCheckout(){
   const ids = Object.keys(cart).filter(id => byId[id]);
   if (!ids.length){ toast('Tu carrito está vacío'); return; }
@@ -1359,21 +1503,7 @@ function openCheckout(){
     return '<div class="co-line"><span>' + esc(lineaPedido(pr, cart[id])) + '</span><span>' + fmt(precioVenta(pr)*cart[id]) + '</span></div>';
   }).join('') + '<div class="co-line" style="font-weight:800;border-top:1px solid #e2e8f0;margin-top:6px;padding-top:8px"><span>Total</span><span>' + fmt(t) + '</span></div>';
   document.getElementById('coTotal').textContent = fmt(t);
-  const c = loadCliente();
-  const setIfEmpty = (id, v) => { const el = document.getElementById(id); if (el && !el.value && v) el.value = v; };
-  setIfEmpty('coNombre', c.nombre);
-  setIfEmpty('coNegocio', c.negocio);
-  setIfEmpty('coTel', c.tel);
-  if (c.localidad && !document.getElementById('coLocalidad').value){
-    const chip = Array.from(document.querySelectorAll('#coCityGrid .co-city')).find(b => b.dataset.ciudad === c.localidad);
-    if (chip) escogerCiudad(c.localidad);
-    else { document.getElementById('coLocalidadOtra').value = c.localidad; escogerCiudad('Otra'); }
-  }
-  setIfEmpty('coColonia', c.colonia);
-  if (c.pago){
-    const r = Array.from(document.querySelectorAll('input[name="coPago"]')).find(x => x.value === c.pago);
-    if (r) r.checked = true;
-  }
+  prellenarCheckout(loadCliente());
   document.getElementById('coError').textContent = '';
   selectedDate = '';
   renderDates();
@@ -1398,7 +1528,6 @@ function sendOrderWhatsApp(){
   if (!negocio) faltan.push('negocio');
   if (tel.length !== 10) faltan.push('teléfono de 10 dígitos');
   if (!localidad) faltan.push('ciudad');
-  if (!colonia) faltan.push('colonia');
   if (!selectedDate) faltan.push('fecha de entrega');
   if (!pagoEl) faltan.push('forma de pago');
   if (faltan.length){
@@ -1415,8 +1544,10 @@ function sendOrderWhatsApp(){
     const pr = byId[id];
     return lineaPedido(pr, cart[id]) + (pr.code ? ' (' + pr.code + ')' : '') + ' — ' + fmt(precioVenta(pr)*cart[id]);
   });
-  const mensaje = ['🛒 DIGAR — NUEVO PEDIDO','Pedido: ' + pedido,'','DATOS DEL CLIENTE','Nombre: ' + nombre,'Negocio: ' + negocio,'Teléfono: +52 ' + tel,'Ciudad: ' + localidad,'Colonia: ' + colonia,'','ENTREGA','Fecha solicitada: ' + fecha,'','FORMA DE PAGO',pagoEl.value,'','PRODUCTOS', ...lines, '','TOTAL: ' + fmt(t),'','Fecha sujeta a confirmación.'].join('\n');
-  try { localStorage.setItem('digar_cliente', JSON.stringify({nombre,negocio,tel,localidad,colonia,pago:pagoEl.value})); } catch(e){}
+  const mensaje = ['🛒 DIGAR — NUEVO PEDIDO','Pedido: ' + pedido,'','DATOS DEL CLIENTE','Nombre: ' + nombre,'Negocio: ' + negocio,'Teléfono: +52 ' + tel,'Ciudad: ' + localidad, ...(colonia ? ['Colonia/dirección: ' + colonia] : []),'','ENTREGA','Fecha solicitada: ' + fecha,'','FORMA DE PAGO',pagoEl.value,'','PRODUCTOS', ...lines, '','TOTAL: ' + fmt(t),'','Fecha sujeta a confirmación.'].join('\n');
+  const clientePedido = Object.assign({}, loadCliente(), {nombre,negocio,tel,localidad,colonia,direccion:colonia,pago:pagoEl.value,ultimoPedido:{codigo:pedido,fecha:new Date().toISOString(),entrega:selectedDate,total:t,pago:pagoEl.value}});
+  guardarClienteLocal(clientePedido);
+  sincronizarCliente(clientePedido);
   const url = 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(mensaje);
   const win = window.open(url, '_blank');
   if (!win) window.location.href = url;
@@ -1428,12 +1559,15 @@ function sendOrderWhatsApp(){
 $('#checkoutBtn').addEventListener('click', openCheckout);
 document.getElementById('coClose').addEventListener('click', closeCheckout);
 document.getElementById('coSubmit').addEventListener('click', sendOrderWhatsApp);
+document.getElementById('coCambiarDatos').addEventListener('click', openRegister);
 
 /* ---------- Admin en una sola página (mejorado) ---------- */
 let adminLoggedIn = false;
 let adminPendingId = null;
 let adminTab = 'active';
 let adminQuery = '';
+let adminClientes = [];
+let adminClientesEstado = 'sin-cargar';
 function getCategories(){
   const set = new Set(['General', ...CATEGORIAS_DIGAR]);
   try { (JSON.parse(localStorage.getItem('digar_extra_cats') || '[]')||[]).forEach(c=>set.add(c)); } catch(e){}
@@ -1477,7 +1611,7 @@ window.__setAdminLoggedIn = function(loggedIn, email){
 };
 function adminStats(){
   const t = PRODUCTS.length, f = PRODUCTS.filter(p=>p.image).length, o = PRODUCTS.filter(p=>p.outOfStock).length;
-  document.getElementById('adminStats').innerHTML = '<span class="admin-chip">Productos: <b>'+t+'</b></span><span class="admin-chip">Con foto: <b>'+f+'</b></span><span class="admin-chip">Agotados: <b>'+o+'</b></span><span class="admin-chip">Sin foto: <b>'+(t-f)+'</b></span>';
+  document.getElementById('adminStats').innerHTML = '<span class="admin-chip">Productos: <b>'+t+'</b></span><span class="admin-chip">Con foto: <b>'+f+'</b></span><span class="admin-chip">Agotados: <b>'+o+'</b></span><span class="admin-chip">Sin foto: <b>'+(t-f)+'</b></span>' + (adminClientesEstado==='listo' ? '<span class="admin-chip">👥 Clientes: <b>'+adminClientes.length+'</b></span>' : '');
 }
 let adminSelected = new Set();
 function updateAdminSelBar(){
@@ -1487,8 +1621,45 @@ function updateAdminSelBar(){
   bar.style.display = adminSelected.size ? 'flex' : 'none';
   if (cnt) cnt.textContent = adminSelected.size + ' seleccionado' + (adminSelected.size===1?'':'s');
 }
+function renderAdminClientes(){
+  const gridEl = document.getElementById('adminGrid');
+  if (adminClientesEstado === 'sin-cargar'){
+    adminClientesEstado = 'cargando';
+    gridEl.innerHTML = '<p style="padding:16px;color:#64748b">👥 Cargando clientes registrados…</p>';
+    if (!window.__loadClientesAdmin){ adminClientesEstado='error'; }
+    else window.__loadClientesAdmin().then(list => {
+      adminClientes = Array.isArray(list) ? list : [];
+      adminClientesEstado = 'listo';
+      if (adminTab === 'clientes') renderAdminGrid();
+    }).catch(e => {
+      console.warn('[DIGAR] No se pudieron cargar clientes', e);
+      adminClientesEstado = 'error';
+      if (adminTab === 'clientes') renderAdminGrid();
+    });
+    if (adminClientesEstado === 'cargando') return;
+  }
+  if (adminClientesEstado === 'cargando'){ gridEl.innerHTML = '<p style="padding:16px;color:#64748b">👥 Cargando clientes registrados…</p>'; return; }
+  if (adminClientesEstado === 'error'){
+    gridEl.innerHTML = '<p style="padding:16px;color:#b91c1c;font-weight:700">No se pudieron cargar los clientes. Revisa tu sesión e internet y toca 👥 Clientes otra vez.</p>';
+    adminClientesEstado = 'sin-cargar';
+    return;
+  }
+  const q = adminQuery.toLowerCase();
+  const list = adminClientes.filter(c => !q || [c.nombre,c.negocio,c.localidad,c.tel].join(' ').toLowerCase().includes(q))
+    .sort((a,b)=>String(a.negocio||a.nombre||'').localeCompare(String(b.negocio||b.nombre||''),'es',{sensitivity:'base'}));
+  gridEl.innerHTML = list.map(c => {
+    const tel = String(c.tel||'').replace(/\D/g,'');
+    const up = c.ultimoPedido || {};
+    const fechaUp = up.fecha ? new Date(up.fecha).toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'}) : '';
+    const ultimo = up.codigo ? '🧾 Último pedido: '+esc(up.codigo)+(fechaUp?' · '+esc(fechaUp):'')+(up.total?' · '+fmt(Number(up.total)):'') : '🧾 Sin pedido todavía';
+    return '<div class="admin-row"><div class="cliente-emoji">🏪</div><div class="mid"><div class="n">'+esc(c.negocio||'Sin negocio')+'</div><div class="meta">🙋 '+esc(c.nombre||'')+' · 📍 '+esc(c.localidad||'')+'<br>📱 '+esc(tel)+((c.direccion||c.colonia)?' · '+esc(c.direccion||c.colonia):'')+'<br>'+ultimo+'</div></div>'
+      + (tel ? '<div class="acts"><a href="https://wa.me/52'+tel+'" target="_blank" rel="noopener" style="background:#dcfce7;color:#047857;border:1px solid #86efac;border-radius:9px;padding:8px 10px;font-size:13px;font-weight:800;white-space:nowrap;text-decoration:none">💬 WhatsApp</a></div>' : '')
+      + '</div>';
+  }).join('') || '<p style="padding:16px;color:#64748b">👥 Todavía no hay clientes registrados'+(q?' con esa búsqueda':'')+'.</p>';
+}
 function renderAdminGrid(){
   adminStats();
+  if (adminTab === 'clientes'){ renderAdminClientes(); updateAdminSelBar(); return; }
   const q = adminQuery.toLowerCase();
   let list = PRODUCTS.filter(p => !q || p.name.toLowerCase().includes(q) || (p.code||'').toLowerCase().includes(q));
   if (adminTab === 'active') list = list.filter(p => !p.outOfStock);
@@ -1767,7 +1938,7 @@ document.getElementById('adminAutoCatBtn').addEventListener('click', async () =>
 });
 /* Overlay cierra checkout/admin también */
 const _origOverlay = document.getElementById('overlay');
-_origOverlay.addEventListener('click', () => { closeCheckout(); closeAdminLogin(); closeAdminPanel(); closeEditProduct(); closeAddProduct(); closeCats(); });
+_origOverlay.addEventListener('click', () => { closeRegister(); closeCheckout(); closeAdminLogin(); closeAdminPanel(); closeEditProduct(); closeAddProduct(); closeCats(); });
 if (location.hash === '#admin' || location.hash === '#administrador'){
   setTimeout(() => { if (adminLoggedIn) openAdminPanel(); else openAdminLogin(); }, 600);
 }
@@ -1873,8 +2044,21 @@ $('#heroVer').addEventListener('click', () => {
     timers.forEach(function(id){ clearTimeout(id); });
     timers = [];
   }
+  function mostrarGuardado(){
+    if (estado !== 'cargando') return;
+    estado = 'mostrando';
+    overlay.classList.add('oculto');
+    overlay.setAttribute('aria-hidden', 'true');
+    var aviso = document.getElementById('actualizandoAviso');
+    if (aviso) aviso.hidden = false;
+  }
   function fallar(titulo, mensaje){
     if (estado === 'listo') return;
+    if (estado === 'mostrando'){
+      var aviso2 = document.getElementById('actualizandoAviso');
+      if (aviso2){ aviso2.hidden = false; aviso2.textContent = '📡 Sin conexión: mostrando catálogo guardado'; }
+      return;
+    }
     estado = 'error';
     limpiarTimers();
     overlay.classList.remove('listo');
@@ -1885,6 +2069,9 @@ $('#heroVer').addEventListener('click', () => {
   }
   function completar(info){
     if (estado === 'listo') return;
+    var aviso3 = document.getElementById('actualizandoAviso');
+    if (aviso3) aviso3.hidden = true;
+    if (estado === 'mostrando'){ estado = 'listo'; limpiarTimers(); return; }
     estado = 'listo';
     limpiarTimers();
     overlay.classList.remove('error');
@@ -1926,13 +2113,12 @@ $('#heroVer').addEventListener('click', () => {
     if (window.navigator && window.navigator.onLine === false) {
       programar(function(){ fallar('Sin conexión', 'Sin conexión, revisa tu internet e inténtalo otra vez.'); }, 3000);
     }
-    programar(function(){
-      fallar('Sin conexión', 'Sin conexión, revisa tu internet e inténtalo otra vez.');
-    }, 12000);
+    programar(mostrarGuardado, 6000);
   }
 
   if (retryBtn) retryBtn.addEventListener('click', reintentar);
   window.addEventListener('offline', function(){
+    if (estado === 'mostrando'){ fallar(); return; }
     if (estado !== 'cargando') return;
     if (detail) detail.textContent = 'Parece que se fue el internet. Esperando conexión…';
     programar(function(){ fallar('Sin conexión', 'Sin conexión, revisa tu internet e inténtalo otra vez.'); }, 3000);
@@ -1965,6 +2151,7 @@ $('#heroVer').addEventListener('click', () => {
 buildChips();
 renderGrid();
 updateCartUI();
+actualizarSaludo();
 </script>
 
 
@@ -1977,7 +2164,7 @@ if ('serviceWorker' in navigator) {
 </script>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, updateDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 const firebaseConfig = {
   apiKey: 'AIzaSyBW2CuE6HcgqMoIccoUo8UBrYfPkW4scD8',
@@ -2060,6 +2247,31 @@ window.__deleteProductFromFirebase = async function(id) {
     console.log('[DIGAR] Eliminado de Firebase:', id);
   } catch(e) { console.error(e); alert('No se pudo eliminar en Firebase: ' + (e.message || e)); }
 };
+window.__saveClienteToFirebase = async function(c) {
+  const tel = String((c && c.tel) || '').replace(/\D/g,'').slice(-10);
+  if (tel.length !== 10) throw new Error('WhatsApp inválido');
+  const datos = {
+    nombre: String(c.nombre || ''), negocio: String(c.negocio || ''), tel,
+    localidad: String(c.localidad || ''), colonia: String(c.colonia || c.direccion || ''),
+    direccion: String(c.direccion || c.colonia || ''), pago: String(c.pago || ''),
+    registrado: Number(c.registrado || Date.now()), actualizado: Date.now()
+  };
+  if (c.ultimoPedido) datos.ultimoPedido = c.ultimoPedido;
+  await setDoc(doc(db, 'clientes', tel), datos, { merge: true });
+};
+window.__loadClientesAdmin = async function() {
+  if (!auth.currentUser) throw new Error('Inicia sesión como administrador.');
+  const snap = await getDocs(collection(db, 'clientes'));
+  return snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+};
+try {
+  if (localStorage.getItem('digar_cliente_pendiente') === '1') {
+    const pendiente = JSON.parse(localStorage.getItem('digar_cliente') || '{}');
+    if (pendiente && pendiente.tel) window.__saveClienteToFirebase(pendiente)
+      .then(() => localStorage.removeItem('digar_cliente_pendiente'))
+      .catch(() => {});
+  }
+} catch(e) {}
 window.__adminLogin = async function(email, pass) { await signInWithEmailAndPassword(auth, email, pass); };
 window.__adminLogout = async function() { await signOut(auth); };
 onAuthStateChanged(auth, user => {
