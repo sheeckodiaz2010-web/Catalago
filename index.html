@@ -393,10 +393,14 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
 .catalog-loader-badge{width:48px;height:48px;border-radius:15px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;box-shadow:0 8px 22px rgba(16,185,129,.45)}
 .catalog-loader-brand b{font-size:28px;letter-spacing:.8px;line-height:1}
 .catalog-loader-brand span{display:block;margin-top:4px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#cbd5e1;text-align:left}
-.catalog-loader-gear-wrap{width:92px;height:92px;margin:0 auto 20px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 14px 34px rgba(0,0,0,.24)}
-.catalog-loader-gear{display:block;font-size:58px;line-height:1;animation:catalogGearSpin 1.65s linear infinite;filter:drop-shadow(0 5px 10px rgba(0,0,0,.28))}
-@keyframes catalogGearSpin{to{transform:rotate(360deg)}}
-#catalogLoader.error .catalog-loader-gear{animation:none;font-size:50px}
+.catalog-loader-sky{position:relative;height:96px;margin:0 auto 20px;overflow:hidden;border-radius:18px;background:radial-gradient(circle at 18% 24%,rgba(255,255,255,.9) 0 1.5px,transparent 2.5px),radial-gradient(circle at 72% 16%,rgba(255,255,255,.8) 0 1.5px,transparent 2.5px),radial-gradient(circle at 88% 42%,rgba(255,255,255,.7) 0 1.5px,transparent 2.5px),radial-gradient(circle at 42% 12%,rgba(255,255,255,.75) 0 1.5px,transparent 2.5px),linear-gradient(180deg,#0b1e3a,#12325e 62%,#1d4e6e);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 14px 34px rgba(0,0,0,.24)}
+.catalog-loader-moon{position:absolute;top:10px;right:14px;font-size:26px;line-height:1;filter:drop-shadow(0 0 8px rgba(254,249,195,.8))}
+.catalog-loader-sleigh{position:absolute;top:26px;left:-190px;font-size:46px;line-height:1;white-space:nowrap;animation:catalogSantaCross 3.4s linear infinite;filter:drop-shadow(0 5px 10px rgba(0,0,0,.35))}
+.catalog-loader-sleigh span{display:inline-block;animation:catalogSantaBob .85s ease-in-out infinite alternate}
+@keyframes catalogSantaCross{from{left:-190px}to{left:105%}}
+@keyframes catalogSantaBob{from{transform:translateY(0) rotate(-1.5deg)}to{transform:translateY(-7px) rotate(1.5deg)}}
+#catalogLoader.error .catalog-loader-sleigh{animation:none;left:50%;transform:translateX(-50%);font-size:50px}
+#catalogLoader.error .catalog-loader-sleigh span{animation:none}
 .catalog-loader-tree{display:none;position:absolute;top:14px;right:16px;font-size:27px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.3))}
 #catalogLoader.navidad .catalog-loader-tree{display:block}
 .catalog-loader-title{font-size:23px;font-weight:900;line-height:1.18}
@@ -409,7 +413,7 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
 .catalog-loader-retry{display:none;margin:20px auto 0;padding:13px 24px;border-radius:999px;background:var(--accent);color:#fff;font-size:16px;font-weight:900;box-shadow:0 10px 24px -8px rgba(16,185,129,.75)}
 .catalog-loader-retry:active{transform:scale(.97)}
 #catalogLoader.error .catalog-loader-retry{display:inline-flex}
-@media(prefers-reduced-motion:reduce){.catalog-loader-gear,.catalog-loader-bar{animation:none}#catalogLoader{transition:none}}
+@media(prefers-reduced-motion:reduce){.catalog-loader-sleigh,.catalog-loader-sleigh span,.catalog-loader-bar{animation:none}.catalog-loader-sleigh{left:50%;transform:translateX(-50%)}#catalogLoader{transition:none}}
 
 
 /* Registro de clientes + saludo (2026-12-22) */
@@ -437,7 +441,7 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
       <div class="catalog-loader-badge">D</div>
       <div><b>DIGAR</b><span>Catálogo mayorista</span></div>
     </div>
-    <div class="catalog-loader-gear-wrap" aria-hidden="true"><span class="catalog-loader-gear" id="catalogLoaderGear">⚙️</span></div>
+    <div class="catalog-loader-sky" aria-hidden="true"><span class="catalog-loader-moon">🌙</span><span class="catalog-loader-sleigh" id="catalogLoaderGear"><span>🎅🛷🦌🦌</span></span></div>
     <div class="catalog-loader-title" id="catalogLoaderTitle">Descargando catálogo…</div>
     <p class="catalog-loader-detail" id="catalogLoaderDetail">Estamos bajando los productos y las fotos. Un momentito.</p>
     <div class="catalog-loader-track" aria-hidden="true"><div class="catalog-loader-bar" id="catalogLoaderBar"></div></div>
@@ -469,7 +473,7 @@ body.xmas #promoBubble{animation:xmasBob 2.2s ease-in-out infinite}
 </header>
 <div class="xmas-msg">🎄 ¡Feliz Navidad! Pide tus dulces para posadas 🎁</div>
 <div id="saludoCliente" hidden><span>👋 Hola, <span id="saludoNombre"></span></span><button type="button" id="saludoEditar">✏️ Mis datos</button></div>
-<div id="actualizandoAviso" hidden>🔄 Actualizando precios y fotos…</div>
+<div id="actualizandoAviso" hidden>🎅🛷 Actualizando precios y fotos…</div>
 
 <div id="searchStatus" role="status" aria-live="polite"></div>
 
@@ -2076,7 +2080,7 @@ $('#heroVer').addEventListener('click', () => {
     limpiarTimers();
     overlay.classList.remove('error');
     overlay.classList.add('listo');
-    if (gear) gear.textContent = '⚙️';
+    if (gear) gear.innerHTML = '<span>🎅🛷🦌🦌</span>';
     if (title) title.textContent = '¡Catálogo listo!';
     var total = info && Number(info.total) || 0;
     var fotos = info && Number(info.fotos) || 0;
@@ -2098,7 +2102,7 @@ $('#heroVer').addEventListener('click', () => {
     estado = 'cargando';
     inicio = Date.now();
     overlay.classList.remove('error');
-    if (gear) gear.textContent = '⚙️';
+    if (gear) gear.innerHTML = '<span>🎅🛷🦌🦌</span>';
     if (title) title.textContent = 'Descargando catálogo…';
     if (detail) detail.textContent = 'Estamos bajando los productos y las fotos. Un momentito.';
     // Recargar también recupera el caso en que ni siquiera bajó Firebase.
